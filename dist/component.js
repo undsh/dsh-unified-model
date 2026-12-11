@@ -1,4 +1,4 @@
-import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, IconInfoOutlineRegular, Input, MenuGroup, MenuSurface, StateDot, Switch, Tag, Tooltip, isMobileDevice, observeStickyMenuGroups, rankByName } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, IconInfoOutlineRegular, Input, MenuGroup, MenuSurface, StateDot, Switch, Tag, Tooltip, isMobileDevice, observeStickyMenuGroups } from "@deepseek-ai/dsh-client-ui-primitives";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -1518,6 +1518,74 @@ function compareModelGroups(left, right) {
 	if (leftRank !== -1) return -1;
 	if (rightRank !== -1) return 1;
 	return left.localeCompare(right);
+}
+//#endregion
+//#region src/utils/rank-by-name.ts
+function boundaryBonus(name, index) {
+	return index === 0 || name.charAt(index - 1) === "-" || name.charAt(index - 1) === "_" ? 8 : 0;
+}
+/**
+* Score the strongest ordered-subsequence alignment in O(name × query).
+* Boundary and adjacent matches earn weight; skipped and leading characters cost weight.
+*/
+function alignmentScore(name, query) {
+	if (query.length > name.length) return void 0;
+	const noMatch = Number.NEGATIVE_INFINITY;
+	let previous = Array.from(name, () => noMatch);
+	for (let index = 0; index < name.length; index++) if (name.charAt(index) === query.charAt(0)) previous[index] = 1 + boundaryBonus(name, index) - index;
+	for (let queryIndex = 1; queryIndex < query.length; queryIndex++) {
+		const current = Array.from(name, () => noMatch);
+		let left = noMatch;
+		let leftLeft = noMatch;
+		let bestGapped = noMatch;
+		for (let index = 0; index < previous.length; index++) {
+			if (leftLeft !== noMatch) bestGapped = Math.max(bestGapped, leftLeft + index - 2);
+			if (name.charAt(index) === query.charAt(queryIndex)) {
+				const bonus = 1 + boundaryBonus(name, index);
+				let score = noMatch;
+				if (left !== noMatch) score = left + bonus + 4;
+				if (bestGapped !== noMatch) score = Math.max(score, bestGapped + bonus + 1 - index);
+				current[index] = score;
+			}
+			leftLeft = left;
+			left = previous[index];
+		}
+		previous = current;
+	}
+	let best = noMatch;
+	for (const score of previous) best = Math.max(best, score);
+	return best === noMatch ? void 0 : best;
+}
+/**
+* Rank named items by a menu query: prefix hits first, then alignment score, then source order.
+* @param items - candidates in source order; an item's optional `label` is a second search key.
+* @param rawQuery - the text typed after the trigger, matched case-insensitively.
+* @returns the matching items, or the input list for an empty query.
+*/
+function rankByName(items, rawQuery) {
+	const query = rawQuery.toLowerCase();
+	if (query === "") return items;
+	const ranked = [];
+	items.forEach((item, index) => {
+		const keys = item.label === void 0 ? [item.name] : [item.name, item.label];
+		let prefix = false;
+		let score;
+		for (const key of keys) {
+			const lower = key.toLowerCase();
+			const keyScore = alignmentScore(lower, query);
+			if (keyScore === void 0) continue;
+			prefix ||= lower.startsWith(query);
+			score = score === void 0 ? keyScore : Math.max(score, keyScore);
+		}
+		if (score !== void 0) ranked.push({
+			item,
+			index,
+			prefix,
+			score
+		});
+	});
+	ranked.sort((left, right) => Number(right.prefix) - Number(left.prefix) || right.score - left.score || left.index - right.index);
+	return ranked.map((match) => match.item);
 }
 //#endregion
 //#region src/client/components/model-select.tsx

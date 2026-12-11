@@ -157,12 +157,18 @@ export function apply(ctx: Context): void {
     })
   })
 
-  ctx.inject(['slots', 'sessions', 'modelDirectories'], (scope: Context) => {
+  ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote'], (scope: Context) => {
     const models = scope.get('modelDirectories') as ModelDirectoriesLike | undefined
     const sessions = scope.get('sessions') as ISessions | undefined
     if (!models || !sessions)
       return
-    const agentTeams = (scope.get('remote') as AgentTeamsRemoteLike | undefined)?.agentTeams
+    let selectTeamModeFor: ((sessionId: SessionId, enabled: boolean) => Promise<string | null>) | null = null
+    scope.inject(['remote', 'remote.agentTeams'], (remoteScope: Context) => {
+      const agentTeams = remoteScope.get('remote.agentTeams') as AgentTeamsRemoteLike['agentTeams']
+      if (agentTeams === undefined)
+        return
+      selectTeamModeFor = (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled).then(response => response.ok ? null : response.error.message)
+    })
 
     const COMPOSER_SLOT = 'conversation.input.model'
     const BASE_PRIORITY = -1000
@@ -207,9 +213,9 @@ export function apply(ctx: Context): void {
                 select: (selection: ModelSelection) => available
                   ? directory.select(selection)
                   : Promise.resolve(undefined),
-                selectTeamMode: agentTeams === undefined
-                  ? null
-                  : enabled => agentTeams.setEnabled(sessionId, enabled).then(response => response.ok ? null : response.error.message),
+                selectTeamMode: enabled => selectTeamModeFor === null
+                  ? Promise.resolve('agent_team_unavailable')
+                  : selectTeamModeFor(sessionId, enabled),
               }
             },
           },

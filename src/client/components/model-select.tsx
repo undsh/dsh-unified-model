@@ -16,7 +16,6 @@ import {
   MenuGroup,
   MenuSurface,
   observeStickyMenuGroups,
-  rankByName,
   StateDot,
   Switch,
   Tooltip,
@@ -30,6 +29,7 @@ import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
 import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
 import { canonicalModelMergeKey, compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
+import { rankByName } from '@/utils/rank-by-name'
 import { resolveSliderConfig } from '@/utils/slider-config'
 
 type Pane = 'root' | 'model' | 'provider' | 'effort'

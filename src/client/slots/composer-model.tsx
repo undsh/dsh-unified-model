@@ -1,3 +1,4 @@
+import type {} from '@deepseek-ai/dsh-agent-team/client'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -27,17 +28,10 @@ export interface ComposerModelInjected {
   readonly load: () => void
   readonly select: (selection: ModelSelection) => Promise<RemoteResult<void> | undefined>
   /** Save the root Session's official Agent Teams selection; `null` means the host saved it. */
-  readonly selectTeamMode: ((enabled: boolean) => Promise<string | null>) | null
+  readonly selectTeamMode: (enabled: boolean) => Promise<string | null>
 }
 
 export type ComposerModelProps = ComposerModelInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection'>
-
-/** Projection published by `@deepseek-ai/dsh-agent-team`, which starts at 0.2.2-rc.2. */
-interface AgentTeamProjection {
-  readonly enabled: boolean
-}
-
-type AgentTeamProjectionReader = (key: 'agentTeam') => AgentTeamProjection | undefined
 
 export function ComposerModelSeat({
   locked,
@@ -63,8 +57,7 @@ export function ComposerModelSeat({
       load()
   }, [available, state.status, load])
 
-  // The Agent Teams projection key is absent on hosts that do not compose `@deepseek-ai/dsh-agent-team`.
-  const teamMode = (useProjection as unknown as AgentTeamProjectionReader)('agentTeam')
+  const teamMode = useProjection('agentTeam')
   const modelSelection = useProjection('modelSelection')
   const [teamPending, setTeamPending] = useState(false)
   const [teamError, setTeamError] = useState<string | null>(null)
@@ -79,8 +72,6 @@ export function ComposerModelSeat({
     return null
 
   const submitTeamMode = (enabled: boolean, closeConfirmation = false): void => {
-    if (selectTeamMode === null)
-      return
     setTeamError(null)
     setTeamPending(true)
     void selectTeamMode(enabled).then((failure) => {
@@ -95,7 +86,7 @@ export function ComposerModelSeat({
     }).finally(() => { setTeamPending(false) })
   }
 
-  const team: ModelSelectTeam | undefined = teamMode !== undefined && selectTeamMode !== null
+  const team: ModelSelectTeam | undefined = teamMode !== undefined
     ? {
         enabled: teamMode.enabled,
         disabled: locked || teamPending,

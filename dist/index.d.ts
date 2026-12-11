@@ -1,6 +1,6 @@
 import { Context } from "@deepseek-ai/cordis";
 //#region src/index.d.ts
-declare const inject: readonly ["webServer", "connection"];
+declare const inject: readonly ["webServer"];
 declare function apply(ctx: Context): void;
 //#endregion
 export { apply, inject };
