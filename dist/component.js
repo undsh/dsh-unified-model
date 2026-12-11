@@ -1,4 +1,4 @@
-import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, Input, MenuGroup, MenuSurface, StateDot, Tag, isMobileDevice, observeStickyMenuGroups, rankByName } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, IconInfoOutlineRegular, Input, MenuGroup, MenuSurface, StateDot, Switch, Tag, Tooltip, isMobileDevice, observeStickyMenuGroups, rankByName } from "@deepseek-ai/dsh-client-ui-primitives";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
@@ -819,6 +819,17 @@ const LOCALE_DICTS = {
 		menuModel: "模型",
 		menuGroup: "分组",
 		menuEffort: "推理等级",
+		settingsSectionLabel: "模型选择器",
+		menuTeam: "启用智能体团队协作",
+		teamInfoLabel: "关于智能体团队协作",
+		teamDescription: "通过共享任务板协调多个智能体的分工与进度，复杂任务表现更佳，token 开销也相应更高。",
+		teamSaveFailed: "无法确认智能体团队协作设置已保存，请重试：{message}",
+		teamDisableTitle: "确认停用智能体团队协作？",
+		teamDisableDescription: "对话过程中停用智能体团队协作，将停止共享任务工具和团队协调指令。",
+		teamDisableWarning: "停用后可能影响缓存复用、增加后续 token 用量与开销，并影响当前任务的协作效果。",
+		teamDisableCancel: "取消",
+		teamDisableConfirm: "确认停用",
+		teamDisableClose: "关闭",
 		effortDefault: "Default",
 		statusLoading: "正在刷新模型列表…",
 		searchPlaceholder: "搜索模型…",
@@ -829,7 +840,6 @@ const LOCALE_DICTS = {
 		emptyEfforts: "当前模型未提供推理等级。",
 		retry: "重新加载",
 		groupFailed: "{name} 加载失败：{message}",
-		settingsSectionLabel: "模型选择器",
 		settingsTitle: "统一模型选择器",
 		settingsDescription: "配置主对话模型选择器接管以及思考强度滑条的外观、拖动与动效。",
 		settingsTakeover: "接管主对话模型选择器",
@@ -876,6 +886,17 @@ const LOCALE_DICTS = {
 		menuModel: "Model",
 		menuGroup: "Group",
 		menuEffort: "Effort",
+		settingsSectionLabel: "Model selector",
+		menuTeam: "Enable agent teamwork",
+		teamInfoLabel: "About agent teamwork",
+		teamDescription: "Coordinate work and progress across agents with a shared task board for better results on complex tasks, with correspondingly higher token costs.",
+		teamSaveFailed: "Could not confirm the agent teamwork setting was saved. Try again: {message}",
+		teamDisableTitle: "Disable agent teamwork?",
+		teamDisableDescription: "Disabling agent teamwork during a conversation stops the use of shared task tools and team coordination instructions.",
+		teamDisableWarning: "Disabling it may affect cache reuse, increase subsequent token usage and costs, and affect collaboration on the current task.",
+		teamDisableCancel: "Cancel",
+		teamDisableConfirm: "Disable",
+		teamDisableClose: "Close",
 		effortDefault: "Default",
 		statusLoading: "Refreshing model list…",
 		searchPlaceholder: "Search models…",
@@ -886,7 +907,6 @@ const LOCALE_DICTS = {
 		emptyEfforts: "This model provides no reasoning effort levels.",
 		retry: "Reload",
 		groupFailed: "{name} failed to load: {message}",
-		settingsSectionLabel: "Model selector",
 		settingsTitle: "Unified model selector",
 		settingsDescription: "Configure composer model selector takeover and reasoning effort slider appearance, feel, and effects.",
 		settingsTakeover: "Take over composer model selector",
@@ -1505,7 +1525,7 @@ function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -2082,6 +2102,43 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 							}),
 							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
 						]
+					}),
+					showTeam && team !== void 0 && /* @__PURE__ */ jsxs("div", {
+						className: "relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)",
+						children: [/* @__PURE__ */ jsxs("span", {
+							className: "inline-flex min-w-0 items-center gap-1",
+							children: [/* @__PURE__ */ jsx("span", { children: t("menuTeam") }), /* @__PURE__ */ jsx(Tooltip, {
+								label: t("teamDescription"),
+								side: "top",
+								delayMs: 300,
+								maxWidth: 300,
+								portal: true,
+								openOnClick: true,
+								children: /* @__PURE__ */ jsx(Button, {
+									variant: "ghost",
+									size: "sm",
+									className: "relative z-[1] size-5 flex-none p-0 text-(--dsw-alias-label-caption)",
+									"aria-label": t("teamInfoLabel"),
+									children: /* @__PURE__ */ jsx(IconInfoOutlineRegular, {
+										size: 11,
+										"aria-hidden": "true"
+									})
+								})
+							})]
+						}), /* @__PURE__ */ jsx(Switch, {
+							className: "static after:absolute after:inset-0 after:rounded-[var(--dsw-radius-md)] after:content-['']",
+							checked: team.enabled,
+							disabled: team.disabled ?? false,
+							label: t("menuTeam"),
+							onChange: (next) => {
+								if (team.onToggle(next) === true) close(true);
+							}
+						})]
+					}),
+					showTeam && team?.error != null && /* @__PURE__ */ jsx("div", {
+						className: "mb-[3px] rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)",
+						role: "alert",
+						children: team.error
 					}),
 					reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
 						label: t("menuEffort"),

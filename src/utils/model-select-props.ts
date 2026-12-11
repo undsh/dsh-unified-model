@@ -61,6 +61,18 @@ const MODEL_SELECT_DEFAULTS = {
   showGroup: true,
 
   /**
+   * Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+   * @type {boolean}
+   */
+  showTeam: false,
+
+  /**
+   * Official Agent Teams state and toggle callback; the switch renders only when supplied.
+   * @type {ModelSelectTeam}
+   */
+  team: { $schema: { default: undefined } },
+
+  /**
    * Show parsed bracket tags as colored capsules on the left side of the trigger button. Variant tags inside the dropdown are always shown.
    * @type {boolean}
    */

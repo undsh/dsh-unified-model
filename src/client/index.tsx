@@ -50,6 +50,12 @@ interface RemoteEventsLike {
   $on?: (event: string, listener: () => void) => () => void
 }
 
+interface AgentTeamsRemoteLike {
+  readonly agentTeams?: {
+    setEnabled: (sessionId: SessionId, enabled: boolean) => Promise<RemoteResult<void>>
+  }
+}
+
 interface ModelDirectoriesLike {
   directoryFor: (sessionId: SessionId) => {
     readonly store: SnapshotStore<SessionModelDirectoryState>
@@ -67,17 +73,6 @@ function UnifiedModelPluginConfigView({ view }: PluginConfigViewProps): ReactNod
 export const inject = ['slots'] as const
 
 export function apply(ctx: Context): void {
-  ctx.slots.inject('settings.section', () =>
-    ctx.slots.register(
-      {
-        name: 'settings.section',
-        id: 'unified-model',
-        order: 55,
-        label: () => translate(detectLocale('auto'), 'settingsSectionLabel'),
-      },
-      UnifiedModelSettingsSection,
-    ))
-
   ctx.slots.inject('plugins.bundle.config', () =>
     ctx.slots.register(
       {
@@ -167,6 +162,7 @@ export function apply(ctx: Context): void {
     const sessions = scope.get('sessions') as ISessions | undefined
     if (!models || !sessions)
       return
+    const agentTeams = (scope.get('remote') as AgentTeamsRemoteLike | undefined)?.agentTeams
 
     const COMPOSER_SLOT = 'conversation.input.model'
     const BASE_PRIORITY = -1000
@@ -211,6 +207,9 @@ export function apply(ctx: Context): void {
                 select: (selection: ModelSelection) => available
                   ? directory.select(selection)
                   : Promise.resolve(undefined),
+                selectTeamMode: agentTeams === undefined
+                  ? null
+                  : enabled => agentTeams.setEnabled(sessionId, enabled).then(response => response.ok ? null : response.error.message),
               }
             },
           },

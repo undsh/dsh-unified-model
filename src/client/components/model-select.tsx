@@ -5,10 +5,12 @@ import type { CatalogProviderLike, ModelLabelRecognizer, MultiplierRecognizer } 
 import type { ModelMetadataTable } from '@/utils/model-metadata'
 import type { ReasoningSliderConfig } from '@/utils/slider-config'
 import {
+  Button,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular,
   IconCloseFillRegular,
+  IconInfoOutlineRegular,
   Input,
   isMobileDevice,
   MenuGroup,
@@ -16,6 +18,8 @@ import {
   observeStickyMenuGroups,
   rankByName,
   StateDot,
+  Switch,
+  Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,6 +44,18 @@ interface EffortChoice {
   readonly key: string
   readonly effort: string | undefined
   readonly label: string
+}
+
+/** Official DSH Agent Teams switch state and callbacks rendered under the Group row. */
+export interface ModelSelectTeam {
+  /** Current saved Team selection. */
+  readonly enabled: boolean
+  /** Whether the switch refuses input, such as while a write is in flight. */
+  readonly disabled?: boolean
+  /** Latest save failure, rendered under the switch. */
+  readonly error?: string | null
+  /** Request one selection change; return `true` to close the menu after handling it outside. */
+  readonly onToggle: (enabled: boolean) => boolean | void
 }
 
 /** Visual border style for the `<ModelSelect />` trigger (`'ghost'` borderless by default, or `'outline'` bordered). */
@@ -67,6 +83,10 @@ export interface ModelSelectProps {
   readonly onChange?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
   /** Show the "Group" entry row in the root menu for direct variant/provider switching. Defaults to `true`. */
   readonly showGroup?: boolean
+  /** Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Defaults to `false`. */
+  readonly showTeam?: boolean
+  /** Official Agent Teams state and toggle callback; the switch renders only when supplied. */
+  readonly team?: ModelSelectTeam
   /** Render parsed bracket tags on the left of the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
@@ -107,6 +127,8 @@ export function ModelSelect({
   onReload: onReloadProp,
   onChange: onChangeProp,
   showGroup = true,
+  showTeam = false,
+  team,
   showLabels = false,
   showRatio = true,
   metadata: metadataProp,
@@ -794,6 +816,40 @@ export function ModelSelect({
                   </span>
                   <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
                 </button>
+              )}
+
+              {showTeam && team !== undefined && (
+                <div className="relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span>{t('menuTeam')}</span>
+                    <Tooltip label={t('teamDescription')} side="top" delayMs={300} maxWidth={300} portal openOnClick>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="relative z-[1] size-5 flex-none p-0 text-(--dsw-alias-label-caption)"
+                        aria-label={t('teamInfoLabel')}
+                      >
+                        <IconInfoOutlineRegular size={11} aria-hidden="true" />
+                      </Button>
+                    </Tooltip>
+                  </span>
+                  <Switch
+                    className="static after:absolute after:inset-0 after:rounded-[var(--dsw-radius-md)] after:content-['']"
+                    checked={team.enabled}
+                    disabled={team.disabled ?? false}
+                    label={t('menuTeam')}
+                    onChange={(next) => {
+                      if (team.onToggle(next) === true)
+                        close(true)
+                    }}
+                  />
+                </div>
+              )}
+
+              {showTeam && team?.error != null && (
+                <div className="mb-[3px] rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)" role="alert">
+                  {team.error}
+                </div>
               )}
 
               {reasoning !== undefined && sliderConfig.enabled && effortChoices.length > 0 && (

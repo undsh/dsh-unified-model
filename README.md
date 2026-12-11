@@ -22,7 +22,7 @@
 - ✨ **精炼触发器排版**：支持 `[标签] 模型名 [倍率] 推理等级`。
 - ⚡ **开箱即用默认模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 默认模型。
 - 🎚️ **可选思考强度滑块**：默认关闭，支持紧凑 / 块面 / 胶囊样式、流光 / 渐变动画（最高档触发）。
-- 🔌 **可选输入栏接管**：内置「设置 → 模型选择器」，默认关闭，开启后低优先级接管主对话模型选择器。
+- 🔌 **可选输入栏接管**：在「插件 → 统一模型选择器」中开启，默认关闭，开启后低优先级接管主对话模型选择器。
 
 ## 预览
 
@@ -42,7 +42,7 @@
 dsh plugin --profile web add dsh-unified-model
 ```
 
-在 设置 → 插件 中启用，并插件页中启用替换默认模型选择器。
+在 设置 → 插件 中启用，并在插件页的「统一模型选择器」中打开「接管主对话模型选择器」。
 
 ## 集成（Lib）
 
@@ -262,6 +262,20 @@ Show parsed bracket tags as colored capsules on the left side of the trigger but
 - **Default**: `true`
 
 Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharge amber) on the trigger and variant rows.
+
+### `showTeam`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+
+### `team`
+
+- **Type**: `ModelSelectTeam`
+- **Default**: `{}`
+
+Official Agent Teams state and toggle callback; the switch renders only when supplied.
 
 ### `triggerVariant`
 

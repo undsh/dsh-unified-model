@@ -22,7 +22,7 @@ A universal model-first selector plugin and reusable React component library for
 - ✨ **Clean trigger layout**: Supports `[labels] Display Name [ratio] Effort`.
 - ⚡ **Out-of-the-box default mode**: Works controlled or bound to the DSH default model via `<ModelSelect default />`.
 - 🎚️ **Optional reasoning slider**: Off by default; supports compact / block / pill styles and flow / gradient effects (max level by default).
-- 🔌 **Optional composer takeover**: Built-in Settings → Model selector toggle (off by default) to replace the composer model picker.
+- 🔌 **Optional composer takeover**: Toggle it in Plugins → Unified model selector (off by default) to replace the composer model picker.
 
 ## Preview
 
@@ -42,7 +42,7 @@ Install `dsh-unified-model` in your DSH profile:
 dsh plugin --profile web add dsh-unified-model
 ```
 
-Enable it under Settings → Plugins, then turn on composer takeover in Settings → Model selector if desired.
+Enable it under Settings → Plugins, then turn on composer takeover in the plugin's own settings page if desired.
 
 ## Integration (Lib)
 
@@ -262,6 +262,20 @@ Show parsed bracket tags as colored capsules on the left side of the trigger but
 - **Default**: `true`
 
 Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharge amber) on the trigger and variant rows.
+
+### `showTeam`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+
+### `team`
+
+- **Type**: `ModelSelectTeam`
+- **Default**: `{}`
+
+Official Agent Teams state and toggle callback; the switch renders only when supplied.
 
 ### `triggerVariant`
 
