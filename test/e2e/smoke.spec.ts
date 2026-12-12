@@ -97,14 +97,21 @@ describe('dsh-unified-model in the official DSH shell', () => {
   })
 
   it('persists session model and effort changes without changing the global default', async () => {
-    const page = await commands.page()
+    await (await commands.page()).context().close()
+    const page = await commands.page(true)
     const initial = await commands.request('/api/unified-model/default')
     expect(initial.body).toMatchObject({ selection: { provider: 'local-catalog', model: 'deepseek-flash' } })
+    const notice = page.getByRole('dialog').getByRole('button', { name: /^(?:继续|Continue)$/u })
+    const session = page.getByRole('treeitem', { selected: true })
+    await notice.or(session).first().waitFor()
+    if (await notice.isVisible())
+      await notice.click()
+    await session.waitFor()
     await page.evaluate(() => {
       localStorage.setItem('dsh-unified-model:preferences:v1', JSON.stringify({ takeoverComposer: true }))
     })
     await commands.reload()
-    const picker = page.getByRole('button', { name: /^(?:选择模型，当前|Select model, current) DeepSeek V4.1 Flash/u })
+    const picker = page.getByRole('button', { name: /^(?:选择模型，当前|Select model, current) DeepSeek V4\.1 Flash/u })
     await picker.click({ timeout: 30_000 })
     await page.locator('[data-root-cell="model"]').click()
     await page.getByRole('menuitem', { name: /GPT-5\.4/u }).click()
