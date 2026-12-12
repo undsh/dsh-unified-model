@@ -1,3 +1,5 @@
+export { ExtraMenu } from '@/client/components/extra-menu'
+export type { ExtraMenuItemProps, ExtraMenuProps } from '@/client/components/extra-menu'
 export type { ModelSelectTeam, ModelSelectVariant } from '@/client/components/model-menu'
 export { ModelSelect } from '@/client/components/model-select'
 export type { ModelSelectProps } from '@/client/components/model-select'

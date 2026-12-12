@@ -127,6 +127,34 @@ export function ExtendedPicker({ openSettings }: { openSettings: () => void }) {
 }
 ```
 
+### 在 `extra` 中渲染子菜单
+
+从包中直接导入 `ExtraMenu`，与其他 React 节点混用。`label` 和 `value` 都接受 `ReactNode`，分别用于左侧标题和右侧内容。子菜单可以继续嵌套，`ExtraMenu.Item` 用 `checked` 表示选中状态，不传则是普通操作。菜单和选项都可以单独设置 `disabled`。
+
+```tsx
+import { ExtraMenu, ModelSelect } from 'dsh-unified-model'
+import { useState } from 'react'
+
+export function Picker({ sessionId }: { sessionId: string }) {
+  const [mode, setMode] = useState('short')
+  return (
+    <ModelSelect
+      session={sessionId}
+      extra={[
+        <ExtraMenu key="format" label={<strong>回答格式</strong>}>
+          <ExtraMenu label="篇幅" value={<span>{mode === 'short' ? '精简' : '详细'}</span>}>
+            <ExtraMenu.Item label="精简" checked={mode === 'short'} onSelect={() => setMode('short')} />
+            <ExtraMenu.Item label="详细" checked={mode === 'full'} onSelect={() => setMode('full')} />
+          </ExtraMenu>
+        </ExtraMenu>,
+      ]}
+    />
+  )
+}
+```
+
+调用方负责更新状态和保存数据。`onSelect` 可返回 Promise；成功后关闭菜单，返回 `false` 时保持打开，抛错时显示错误并允许重试。按 Esc、左方向键或 Shift+Tab 逐级返回原来的菜单行。子菜单操作不会提交模型选择。
+
 ### 受控模式
 
 由调用方自行管理选中状态，适用于多角色配置、任务参数表单等场景；`catalog` 可显式传入，省略时自动读取 DSH 宿主模型目录。
@@ -177,7 +205,7 @@ export function DefaultModelPicker() {
 
 内联滑块 `reasoningSlider` 改编自 [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy)（MIT），支持逐档或平滑拖动，动效强度随档位变化。紧凑模式保留像素流光场和循环渐变，仅将密度粒子替换为扫光。
 
-`<ModelSelect default />` 在模型支持推理档位时默认显示滑块，传入 `reasoningSlider={false}` 可关闭。受控模式需显式开启。
+`<ModelSelect session={sessionId} />` 和 `<ModelSelect default />` 在模型支持推理档位时默认显示紧凑流光滑块。会话模式尊重已保存的滑块设置，传入 `reasoningSlider={false}` 可单独关闭。受控模式需显式开启。
 
 ```tsx
 export function DefaultModelPicker() {
@@ -251,7 +279,7 @@ Error message shown inside the model list pane with a retry action.
 - **Type**: `readonly ReactNode[]`
 - **Default**: `[]`
 
-Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
+React nodes including nested `<ExtraMenu>` components, in order after Group and before Agent Teams and reasoning effort.
 
 ### `labelRecognizers`
 
@@ -314,7 +342,14 @@ Pending model selection currently being persisted, used to render an inline load
 - **Type**: `boolean | ReasoningSliderConfig`
 - **Default**: `{}`
 
-Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
+The slider defaults to compact `flow` in session and default model modes. Session mode respects saved preferences. Controlled mode is opt-in.
+
+### `renderTag`
+
+- **Type**: `(tag: ModelVariantTag, providerId: string) => ReactNode`
+- **Default**: `{}`
+
+Render a variant tag for a provider. Return `undefined` to use the default tag chip.
 
 ### `session`
 

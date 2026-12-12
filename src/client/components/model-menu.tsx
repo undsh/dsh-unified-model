@@ -1,7 +1,7 @@
 import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import type { ModelCatalogLike, ModelSelectionValue } from '@/client/host-model'
 import type { UnifiedLocale, UnifiedLocaleKey } from '@/client/locale'
-import type { CatalogProviderLike, ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
+import type { CatalogProviderLike, ModelLabelRecognizer, ModelVariantTag, MultiplierRecognizer } from '@/utils/model-label'
 import type { ModelMetadataTable } from '@/utils/model-metadata'
 import type { ReasoningSliderConfig } from '@/utils/slider-config'
 import {
@@ -20,8 +20,9 @@ import {
   Switch,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ExtraMenuContext } from '@/client/components/extra-menu'
 import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { TriggerModelContent, VariantRowContent } from '@/client/components/variant-badges'
 import { EMPTY_CATALOG, useHostModelMetadata, useHostModelState } from '@/client/host-model'
@@ -34,12 +35,13 @@ import { rankByName } from '@/utils/rank-by-name'
 import { mergeSelectorModels, resolveCatalogDisplay } from '@/utils/selector-models'
 import { resolveModelSliderConfig } from '@/utils/slider-config'
 
-type Pane = 'root' | 'model' | 'provider' | 'effort'
+type Pane = 'root' | 'model' | 'provider' | 'effort' | { extra: readonly string[] }
 type ProviderOrigin = 'root' | 'model'
 
 type FocusIntent
   = | { kind: 'drill' }
     | { kind: 'root-cell', target: 'model' | 'group' | 'effort' }
+    | { kind: 'extra', key: string }
     | { kind: 'model-row', index: number }
 
 interface EffortChoice {
@@ -92,6 +94,7 @@ export interface ModelMenuProps {
   readonly team?: ModelSelectTeam
   /** Render parsed bracket tags on the left of the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean
+  readonly renderTag?: (tag: ModelVariantTag, providerId: string) => ReactNode
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
   readonly showRatio?: boolean
   /** Optional display-name and family-group metadata table. Defaults to host `@earendil-works/pi-ai` metadata. */
@@ -134,6 +137,7 @@ export function ModelMenu({
   showTeam = false,
   team,
   showLabels = false,
+  renderTag,
   showRatio = true,
   metadata: metadataProp,
   reasoningSlider,
@@ -171,6 +175,18 @@ export function ModelMenu({
 
   const [open, setOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('root')
+  const [extraTarget, setExtraTarget] = useState<HTMLDivElement | null>(null)
+  const submenu = typeof pane === 'object' ? pane.extra : undefined
+  const removeMenu = useCallback((id: string) => {
+    setPane((current) => {
+      if (typeof current !== 'object')
+        return current
+      const index = current.extra.indexOf(id)
+      if (index < 0)
+        return current
+      return index === 0 ? 'root' : { extra: current.extra.slice(0, index) }
+    })
+  }, [])
   const [providerOrigin, setProviderOrigin] = useState<ProviderOrigin>('model')
   const [query, setQuery] = useState('')
   const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
@@ -316,6 +332,7 @@ export function ModelMenu({
   const busy = pending !== null
   const paneFocus = useRef<FocusIntent | null>(null)
   const previousShowSearch = useRef(showSearch)
+  const activeMenu = () => typeof pane === 'object' ? extraTarget?.querySelector<HTMLElement>('[role="group"]:not([hidden])') : menuRef.current
 
   // keep:effect Dismiss the portaled model menu on outside pointer press.
   useEffect(() => {
@@ -369,11 +386,17 @@ export function ModelMenu({
         searchRef.current?.focus()
         return
       }
-      const checked = menuRef.current?.querySelector<HTMLElement>(
+      const checked = activeMenu()?.querySelector<HTMLElement>(
         '[role="menuitemradio"][aria-checked="true"]:not([disabled]), [role="menuitem"][data-current]:not([disabled])',
       )
-      const target = checked ?? itemRefs.current.find(item => item !== null && !item.disabled)
+      const target = checked ?? activeMenu()?.querySelector<HTMLButtonElement>('button[role^="menuitem"]:not([disabled])')
       ;(target ?? triggerRef.current)?.focus()
+      return
+    }
+    if (intent.kind === 'extra') {
+      const rows = activeMenu()?.querySelectorAll<HTMLButtonElement>('button[data-extra-menu]:not([disabled])')
+      const row = Array.from(rows ?? []).find(item => item.dataset.extraMenu === intent.key)
+      ;(row ?? triggerRef.current)?.focus()
       return
     }
     const targetButton = menuRef.current?.querySelector<HTMLButtonElement>(
@@ -434,7 +457,9 @@ export function ModelMenu({
     close(true)
   }
 
-  const drill = (next: 'model' | 'effort'): void => {
+  const drill = (next: 'model' | 'effort' | { extra: readonly string[] }): void => {
+    if (typeof next === 'object')
+      triggerRef.current?.focus()
     setQuery('')
     setSelectedModelKey(null)
     setHighlightedIndex(null)
@@ -516,7 +541,7 @@ export function ModelMenu({
   }
 
   const moveFocus = (offset: number): void => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+    const items = Array.from(activeMenu()?.querySelectorAll<HTMLButtonElement>(
       'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled])',
     ) ?? [])
     if (items.length === 0)
@@ -529,6 +554,12 @@ export function ModelMenu({
   }
 
   const handleBackNavigation = (): void => {
+    if (typeof pane === 'object') {
+      triggerRef.current?.focus()
+      paneFocus.current = { kind: 'extra', key: pane.extra.at(-1)! }
+      setPane(pane.extra.length === 1 ? 'root' : { extra: pane.extra.slice(0, -1) })
+      return
+    }
     if (pane === 'provider') {
       if (providerOrigin === 'root' && currentVariant !== undefined) {
         backToRoot('group')
@@ -547,7 +578,7 @@ export function ModelMenu({
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.nativeEvent.isComposing)
       return
-    if (event.key === 'Escape' && open) {
+    if (open && (event.key === 'Escape' || (event.key === 'ArrowLeft' && submenu))) {
       event.preventDefault()
       handleBackNavigation()
       return
@@ -580,7 +611,7 @@ export function ModelMenu({
         return
       }
       const focused = document.activeElement
-      const rows = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      const rows = Array.from(activeMenu()?.querySelectorAll<HTMLButtonElement>(
         'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled])',
       ) ?? [])
       if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
@@ -596,7 +627,7 @@ export function ModelMenu({
         searchRef.current?.focus()
         return
       }
-      const checked = menuRef.current?.querySelector<HTMLElement>(
+      const checked = activeMenu()?.querySelector<HTMLElement>(
         '[role="menuitemradio"][aria-checked="true"]:not([disabled]), [role="menuitem"][data-current]:not([disabled])',
       )
       ;(checked ?? rows.find(item => !item.disabled))?.focus()
@@ -713,6 +744,7 @@ export function ModelMenu({
             ? <span className="truncate">{modelLabel}</span>
             : (
                 <TriggerModelContent
+                  renderTag={tag => renderTag?.(tag, currentVariant.provider.id)}
                   displayName={currentDisplay?.displayName ?? currentVariant.parsed.baseName}
                   parsed={currentVariant.parsed}
                   multiplier={currentVariant.multiplier}
@@ -752,8 +784,8 @@ export function ModelMenu({
           aria-label={t('menuAria')}
           aria-busy={loading || busy}
         >
-          {pane === 'root' && (
-            <>
+          {(pane === 'root' || submenu) && (
+            <div hidden={!!submenu} className={submenu ? undefined : 'contents [&>*]:shrink-0'}>
               <button
                 ref={itemRef()}
                 type="button"
@@ -781,6 +813,7 @@ export function ModelMenu({
                   <span className="flex-none whitespace-nowrap">{t('menuGroup')}</span>
                   <span className="flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)">
                     <VariantRowContent
+                      renderTag={tag => renderTag?.(tag, currentVariant.provider.id)}
                       modelName={currentVariant.model.name}
                       displayName={currentDisplay?.displayName}
                       parsed={currentVariant.parsed}
@@ -795,7 +828,17 @@ export function ModelMenu({
                 </button>
               )}
 
-              {extra}
+              <ExtraMenuContext.Provider value={{
+                target: extraTarget,
+                path: submenu ?? [],
+                disabled: busy || disabled,
+                open: key => drill({ extra: [...(submenu ?? []), key] }),
+                remove: removeMenu,
+                close: closeAfterSelection,
+              }}
+              >
+                {extra}
+              </ExtraMenuContext.Provider>
 
               {showTeam && team !== undefined && (
                 <div className="relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)">
@@ -859,7 +902,7 @@ export function ModelMenu({
                   <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
                 </button>
               )}
-            </>
+            </div>
           )}
 
           {pane === 'model' && (
@@ -1065,6 +1108,7 @@ export function ModelMenu({
                           >
                             <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                               <VariantRowContent
+                                renderTag={tag => renderTag?.(tag, provider.id)}
                                 modelName={variant.model.name}
                                 label={rowLabel}
                                 parsed={variant.parsed}
@@ -1096,6 +1140,8 @@ export function ModelMenu({
               )}
             </>
           )}
+
+          <div ref={setExtraTarget} hidden={!submenu} className="scrollable min-h-0 overflow-x-hidden overflow-y-auto" />
 
           {pane === 'effort' && (
             <div className="scrollable min-h-0 overflow-x-hidden overflow-y-auto">

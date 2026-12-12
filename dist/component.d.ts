@@ -1,4 +1,24 @@
 import { ReactNode } from "react";
+//#region src/client/components/extra-menu.d.ts
+interface ExtraMenuProps {
+  readonly label: ReactNode;
+  readonly value?: ReactNode;
+  readonly disabled?: boolean;
+  readonly children: ReactNode;
+}
+interface ExtraMenuItemProps {
+  readonly label: ReactNode;
+  readonly value?: ReactNode;
+  readonly checked?: boolean;
+  readonly disabled?: boolean;
+  readonly onSelect: () => void | boolean | Promise<void | boolean>;
+}
+declare function Menu({ label, value, disabled, children }: ExtraMenuProps): ReactNode;
+declare function Item({ label, value, checked, disabled, onSelect }: ExtraMenuItemProps): ReactNode;
+declare const ExtraMenu: typeof Menu & {
+  Item: typeof Item;
+};
+//#endregion
 //#region src/utils/model-label.d.ts
 /** Parsed bracket tag with deterministic HSL hue for color-coded capsule rendering. */
 interface ModelVariantTag {
@@ -391,6 +411,7 @@ interface ModelMenuProps {
   readonly team?: ModelSelectTeam;
   /** Render parsed bracket tags on the left of the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean;
+  readonly renderTag?: (tag: ModelVariantTag, providerId: string) => ReactNode;
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
   readonly showRatio?: boolean;
   /** Optional display-name and family-group metadata table. Defaults to host `@earendil-works/pi-ai` metadata. */
@@ -443,7 +464,8 @@ declare function MultiplierChip({ multiplier }: {
   multiplier: ParsedMultiplier;
 }): ReactNode;
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
-declare function VariantRowContent({ modelName, displayName, label, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
+declare function VariantRowContent({ renderTag, modelName, displayName, label, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
+  renderTag?: (tag: ModelVariantTag) => ReactNode;
   modelName: string;
   displayName?: string;
   label?: string;
@@ -458,7 +480,8 @@ declare function VariantRowContent({ modelName, displayName, label, parsed, mult
   fallbackText?: string;
 }): ReactNode;
 /** Compact trigger button content placing optional tags to the left of the display name and multiplier to the right. */
-declare function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels, showRatio }: {
+declare function TriggerModelContent({ renderTag, displayName, parsed, multiplier, badge, showLabels, showRatio }: {
+  renderTag?: (tag: ModelVariantTag) => ReactNode;
   displayName?: string;
   parsed: ParsedModelLabel;
   multiplier?: ParsedMultiplier;
@@ -510,4 +533,4 @@ interface ReasoningEffortLike {
 /** Resolve the display label for one reasoning effort, mapping known provider levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) to the locale's canonical name and keeping unknown names as supplied. */
 declare function resolveEffortLabel(effort: ReasoningEffortLike, locale: EffortLabelLocale): string;
 //#endregion
-export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, type DescriptionCaption, EMPTY_CATALOG, type EffortLabelLocale, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelContext, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, type ReasoningEffortLike, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config$1 as config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, type DescriptionCaption, EMPTY_CATALOG, type EffortLabelLocale, ExtraMenu, type ExtraMenuItemProps, type ExtraMenuProps, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelContext, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, type ReasoningEffortLike, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config$1 as config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

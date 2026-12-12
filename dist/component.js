@@ -1,7 +1,135 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, IconInfoOutlineRegular, Input, MenuGroup, MenuSurface, Modal, StateDot, Switch, Tag, Tooltip, isMobileDevice, observeStickyMenuGroups } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Fragment, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { Fragment as Fragment$1, jsx, jsxs } from "react/jsx-runtime";
+//#region src/client/components/extra-menu.tsx
+const ExtraMenuContext = createContext(null);
+function useNavigation() {
+	const navigation = useContext(ExtraMenuContext);
+	if (!navigation) throw new Error("ExtraMenu requires ModelSelect.extra");
+	return navigation;
+}
+const row = "box-border flex min-h-[34px] w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)";
+function Menu({ label, value, disabled, children }) {
+	const id = useId();
+	const { path, open, remove, target, disabled: locked } = useNavigation();
+	const expanded = path.includes(id);
+	const current = path.at(-1) === id;
+	useLayoutEffect(() => () => remove(id), [id, remove]);
+	return /* @__PURE__ */ jsxs(Fragment$1, { children: [/* @__PURE__ */ jsxs("button", {
+		type: "button",
+		role: "menuitem",
+		"aria-haspopup": "menu",
+		"aria-expanded": expanded,
+		"data-extra-menu": id,
+		className: row,
+		disabled: disabled || locked,
+		onClick: () => open(id),
+		onKeyDown: (event) => {
+			if (event.key === "ArrowRight") {
+				event.preventDefault();
+				open(id);
+			}
+		},
+		children: [
+			/* @__PURE__ */ jsx("span", {
+				id: `${id}-title`,
+				className: "min-w-0 truncate",
+				children: label
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+				children: value
+			}),
+			/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+		]
+	}), expanded && target && createPortal(/* @__PURE__ */ jsx("div", {
+		hidden: !current,
+		role: "group",
+		"aria-labelledby": `${id}-title`,
+		children: /* @__PURE__ */ jsx(MenuOptions, {
+			disabled: !!disabled,
+			children
+		})
+	}), target)] });
+}
+const SelectionContext = createContext(null);
+function MenuOptions({ children, disabled }) {
+	const navigation = useNavigation();
+	const [pending, setPending] = useState(null);
+	const [error, setError] = useState();
+	const saving = useRef(false);
+	useLayoutEffect(() => () => {
+		saving.current = false;
+	}, []);
+	async function select(id, onSelect) {
+		if (saving.current || disabled || navigation.disabled) return;
+		saving.current = true;
+		setPending(id);
+		setError(void 0);
+		try {
+			const saved = await onSelect();
+			if (saving.current && saved !== false) navigation.close();
+		} catch (reason) {
+			if (saving.current) setError(reason instanceof Error ? reason.message : String(reason));
+		} finally {
+			if (saving.current) {
+				saving.current = false;
+				setPending(null);
+			}
+		}
+	}
+	return /* @__PURE__ */ jsx(ExtraMenuContext.Provider, {
+		value: {
+			...navigation,
+			disabled: navigation.disabled || disabled || pending !== null
+		},
+		children: /* @__PURE__ */ jsxs(SelectionContext.Provider, {
+			value: {
+				pending,
+				select
+			},
+			children: [error && /* @__PURE__ */ jsx("div", {
+				role: "alert",
+				className: "max-w-xs px-2 py-1 text-xs break-words text-(--dsw-alias-state-error-primary)",
+				children: error
+			}), children]
+		})
+	});
+}
+function Item({ label, value, checked, disabled, onSelect }) {
+	const id = useId();
+	const navigation = useNavigation();
+	const selection = useContext(SelectionContext);
+	if (!selection) throw new Error("ExtraMenu.Item requires an ExtraMenu parent");
+	return /* @__PURE__ */ jsxs("button", {
+		type: "button",
+		role: checked === void 0 ? "menuitem" : "menuitemradio",
+		"aria-checked": checked,
+		"aria-disabled": disabled || navigation.disabled,
+		disabled,
+		className: row,
+		onClick: () => {
+			if (!navigation.disabled) selection.select(id, onSelect);
+		},
+		children: [
+			/* @__PURE__ */ jsx("span", {
+				className: "min-w-0 truncate",
+				children: label
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+				children: value
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "grid w-3.5 flex-none place-items-center [&_svg]:size-3.5",
+				children: selection.pending === id ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : checked ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+			})
+		]
+	});
+}
+const ExtraMenu = Object.assign(Menu, { Item });
+//#endregion
 //#region src/client/session-runtime.ts
 let runtime;
 const listeners$3 = /* @__PURE__ */ new Set();
@@ -761,13 +889,13 @@ function MultiplierChip({ multiplier }) {
 	});
 }
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
-function VariantRowContent({ modelName, displayName, label, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
+function VariantRowContent({ renderTag, modelName, displayName, label, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
 	const hasVariant = parsed.variantText !== void 0;
 	const labelText = label ?? (hasVariant && parsed.groupName !== "" ? parsed.groupName : fallbackText ?? displayName ?? modelName);
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
-			hasVariant && showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
+			hasVariant && showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(Fragment, { children: renderTag?.(tag) ?? /* @__PURE__ */ jsx(VariantTagChip, { tag }) }, `${tag.text}-${index}`)),
 			labelText !== "" && /* @__PURE__ */ jsx("span", {
 				className: "min-w-0 truncate text-[13px] leading-[18px] font-normal text-inherit",
 				children: labelText
@@ -782,12 +910,12 @@ function VariantRowContent({ modelName, displayName, label, parsed, multiplier, 
 	});
 }
 /** Compact trigger button content placing optional tags to the left of the display name and multiplier to the right. */
-function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels = false, showRatio = true }) {
+function TriggerModelContent({ renderTag, displayName, parsed, multiplier, badge, showLabels = false, showRatio = true }) {
 	const label = displayName ?? parsed.baseName;
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
-			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
+			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(Fragment, { children: renderTag?.(tag) ?? /* @__PURE__ */ jsx(VariantTagChip, { tag }) }, `${tag.text}-${index}`)),
 			badge !== void 0 && /* @__PURE__ */ jsx(Tag, {
 				className: "flex-none",
 				tone: badge.tone,
@@ -1152,7 +1280,11 @@ function translate(locale, key, params) {
 const STORAGE_KEY = "dsh-unified-model:preferences:v1";
 const DEFAULT_PREFERENCES = {
 	takeoverComposer: false,
-	slider: { ...DEFAULT_SLIDER_CONFIG }
+	slider: {
+		...DEFAULT_SLIDER_CONFIG,
+		enabled: true,
+		effect: "flow"
+	}
 };
 const listeners$1 = /* @__PURE__ */ new Set();
 let cached = null;
@@ -1165,7 +1297,7 @@ function readStorage() {
 		return {
 			takeoverComposer: parsed.takeoverComposer === true,
 			slider: {
-				...DEFAULT_SLIDER_CONFIG,
+				...DEFAULT_PREFERENCES.slider,
 				...typeof parsed.slider === "object" && parsed.slider !== null ? parsed.slider : {}
 			}
 		};
@@ -2042,7 +2174,7 @@ function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, renderTag, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -2064,6 +2196,16 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const onReload = onReloadProp ?? host.reload;
 	const [open, setOpen] = useState(false);
 	const [pane, setPane] = useState("root");
+	const [extraTarget, setExtraTarget] = useState(null);
+	const submenu = typeof pane === "object" ? pane.extra : void 0;
+	const removeMenu = useCallback((id) => {
+		setPane((current) => {
+			if (typeof current !== "object") return current;
+			const index = current.extra.indexOf(id);
+			if (index < 0) return current;
+			return index === 0 ? "root" : { extra: current.extra.slice(0, index) };
+		});
+	}, []);
 	const [providerOrigin, setProviderOrigin] = useState("model");
 	const [query, setQuery] = useState("");
 	const [selectedModelKey, setSelectedModelKey] = useState(null);
@@ -2187,6 +2329,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const busy = pending !== null;
 	const paneFocus = useRef(null);
 	const previousShowSearch = useRef(showSearch);
+	const activeMenu = () => typeof pane === "object" ? extraTarget?.querySelector("[role=\"group\"]:not([hidden])") : menuRef.current;
 	useEffect(() => {
 		if (!open) return;
 		const closeOutside = (event) => {
@@ -2229,7 +2372,12 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 				searchRef.current?.focus();
 				return;
 			}
-			(menuRef.current?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? itemRefs.current.find((item) => item !== null && !item.disabled) ?? triggerRef.current)?.focus();
+			(activeMenu()?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? activeMenu()?.querySelector("button[role^=\"menuitem\"]:not([disabled])") ?? triggerRef.current)?.focus();
+			return;
+		}
+		if (intent.kind === "extra") {
+			const rows = activeMenu()?.querySelectorAll("button[data-extra-menu]:not([disabled])");
+			(Array.from(rows ?? []).find((item) => item.dataset.extraMenu === intent.key) ?? triggerRef.current)?.focus();
 			return;
 		}
 		(menuRef.current?.querySelector(`button[data-root-cell="${intent.target}"]:not([disabled])`) ?? itemRefs.current[0] ?? triggerRef.current)?.focus();
@@ -2291,6 +2439,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		close(true);
 	};
 	const drill = (next) => {
+		if (typeof next === "object") triggerRef.current?.focus();
 		setQuery("");
 		setSelectedModelKey(null);
 		setHighlightedIndex(null);
@@ -2357,12 +2506,21 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		}, shouldClose);
 	};
 	const moveFocus = (offset) => {
-		const items = Array.from(menuRef.current?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
+		const items = Array.from(activeMenu()?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
 		if (items.length === 0) return;
 		const active = items.findIndex((item) => item === document.activeElement);
 		items[active === -1 ? offset > 0 ? 0 : items.length - 1 : (active + offset + items.length) % items.length]?.focus();
 	};
 	const handleBackNavigation = () => {
+		if (typeof pane === "object") {
+			triggerRef.current?.focus();
+			paneFocus.current = {
+				kind: "extra",
+				key: pane.extra.at(-1)
+			};
+			setPane(pane.extra.length === 1 ? "root" : { extra: pane.extra.slice(0, -1) });
+			return;
+		}
 		if (pane === "provider") {
 			if (providerOrigin === "root" && currentVariant !== void 0) {
 				backToRoot("group");
@@ -2379,7 +2537,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	};
 	const onRootKeyDown = (event) => {
 		if (event.nativeEvent.isComposing) return;
-		if (event.key === "Escape" && open) {
+		if (open && (event.key === "Escape" || event.key === "ArrowLeft" && submenu)) {
 			event.preventDefault();
 			handleBackNavigation();
 			return;
@@ -2408,7 +2566,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 				return;
 			}
 			const focused = document.activeElement;
-			const rows = Array.from(menuRef.current?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
+			const rows = Array.from(activeMenu()?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
 			if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
 				event.preventDefault();
 				focused.click();
@@ -2421,7 +2579,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 				searchRef.current?.focus();
 				return;
 			}
-			(menuRef.current?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? rows.find((item) => !item.disabled))?.focus();
+			(activeMenu()?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? rows.find((item) => !item.disabled))?.focus();
 			return;
 		}
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -2502,6 +2660,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 						className: "truncate",
 						children: modelLabel
 					}) : /* @__PURE__ */ jsx(TriggerModelContent, {
+						renderTag: (tag) => renderTag?.(tag, currentVariant.provider.id),
 						displayName: currentDisplay?.displayName ?? currentVariant.parsed.baseName,
 						parsed: currentVariant.parsed,
 						multiplier: currentVariant.multiplier,
@@ -2540,129 +2699,144 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 			"aria-label": t("menuAria"),
 			"aria-busy": loading || busy,
 			children: [
-				pane === "root" && /* @__PURE__ */ jsxs(Fragment, { children: [
-					/* @__PURE__ */ jsxs("button", {
-						ref: itemRef(),
-						type: "button",
-						role: "menuitem",
-						"data-root-cell": "model",
-						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
-						onClick: () => {
-							drill("model");
-						},
-						children: [
-							/* @__PURE__ */ jsx("span", {
-								className: "flex-none whitespace-nowrap",
-								children: t("menuModel")
-							}),
-							/* @__PURE__ */ jsx("span", {
-								className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
-								children: rootModelDisplay
-							}),
-							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
-						]
-					}),
-					showGroup && currentVariant !== void 0 && currentModelKey !== void 0 && /* @__PURE__ */ jsxs("button", {
-						ref: itemRef(),
-						type: "button",
-						role: "menuitem",
-						"data-root-cell": "group",
-						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
-						onClick: () => {
-							openProviders(currentModelKey, "root");
-						},
-						children: [
-							/* @__PURE__ */ jsx("span", {
-								className: "flex-none whitespace-nowrap",
-								children: t("menuGroup")
-							}),
-							/* @__PURE__ */ jsx("span", {
-								className: "flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)",
-								children: /* @__PURE__ */ jsx(VariantRowContent, {
-									modelName: currentVariant.model.name,
-									displayName: currentDisplay?.displayName,
-									parsed: currentVariant.parsed,
-									multiplier: currentVariant.multiplier,
-									badge: currentExtraBadge,
-									showLabels: true,
-									showRatio,
-									fallbackText: currentVariant.provider.displayName
-								})
-							}),
-							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
-						]
-					}),
-					extra,
-					showTeam && team !== void 0 && /* @__PURE__ */ jsxs("div", {
-						className: "relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)",
-						children: [/* @__PURE__ */ jsxs("span", {
-							className: "inline-flex min-w-0 items-center gap-1",
-							children: [/* @__PURE__ */ jsx("span", { children: t("menuTeam") }), /* @__PURE__ */ jsx(Tooltip, {
-								label: t("teamDescription"),
-								side: "top",
-								delayMs: 300,
-								maxWidth: 300,
-								portal: true,
-								openOnClick: true,
-								children: /* @__PURE__ */ jsx(Button, {
-									variant: "ghost",
-									size: "sm",
-									className: "relative z-[1] size-5 flex-none p-0 text-(--dsw-alias-label-caption)",
-									"aria-label": t("teamInfoLabel"),
-									children: /* @__PURE__ */ jsx(IconInfoOutlineRegular, {
-										size: 11,
-										"aria-hidden": "true"
+				(pane === "root" || submenu) && /* @__PURE__ */ jsxs("div", {
+					hidden: !!submenu,
+					className: submenu ? void 0 : "contents [&>*]:shrink-0",
+					children: [
+						/* @__PURE__ */ jsxs("button", {
+							ref: itemRef(),
+							type: "button",
+							role: "menuitem",
+							"data-root-cell": "model",
+							className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+							onClick: () => {
+								drill("model");
+							},
+							children: [
+								/* @__PURE__ */ jsx("span", {
+									className: "flex-none whitespace-nowrap",
+									children: t("menuModel")
+								}),
+								/* @__PURE__ */ jsx("span", {
+									className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+									children: rootModelDisplay
+								}),
+								/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+							]
+						}),
+						showGroup && currentVariant !== void 0 && currentModelKey !== void 0 && /* @__PURE__ */ jsxs("button", {
+							ref: itemRef(),
+							type: "button",
+							role: "menuitem",
+							"data-root-cell": "group",
+							className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+							onClick: () => {
+								openProviders(currentModelKey, "root");
+							},
+							children: [
+								/* @__PURE__ */ jsx("span", {
+									className: "flex-none whitespace-nowrap",
+									children: t("menuGroup")
+								}),
+								/* @__PURE__ */ jsx("span", {
+									className: "flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)",
+									children: /* @__PURE__ */ jsx(VariantRowContent, {
+										renderTag: (tag) => renderTag?.(tag, currentVariant.provider.id),
+										modelName: currentVariant.model.name,
+										displayName: currentDisplay?.displayName,
+										parsed: currentVariant.parsed,
+										multiplier: currentVariant.multiplier,
+										badge: currentExtraBadge,
+										showLabels: true,
+										showRatio,
+										fallbackText: currentVariant.provider.displayName
 									})
-								})
+								}),
+								/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+							]
+						}),
+						/* @__PURE__ */ jsx(ExtraMenuContext.Provider, {
+							value: {
+								target: extraTarget,
+								path: submenu ?? [],
+								disabled: busy || disabled,
+								open: (key) => drill({ extra: [...submenu ?? [], key] }),
+								remove: removeMenu,
+								close: closeAfterSelection
+							},
+							children: extra
+						}),
+						showTeam && team !== void 0 && /* @__PURE__ */ jsxs("div", {
+							className: "relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)",
+							children: [/* @__PURE__ */ jsxs("span", {
+								className: "inline-flex min-w-0 items-center gap-1",
+								children: [/* @__PURE__ */ jsx("span", { children: t("menuTeam") }), /* @__PURE__ */ jsx(Tooltip, {
+									label: t("teamDescription"),
+									side: "top",
+									delayMs: 300,
+									maxWidth: 300,
+									portal: true,
+									openOnClick: true,
+									children: /* @__PURE__ */ jsx(Button, {
+										variant: "ghost",
+										size: "sm",
+										className: "relative z-[1] size-5 flex-none p-0 text-(--dsw-alias-label-caption)",
+										"aria-label": t("teamInfoLabel"),
+										children: /* @__PURE__ */ jsx(IconInfoOutlineRegular, {
+											size: 11,
+											"aria-hidden": "true"
+										})
+									})
+								})]
+							}), /* @__PURE__ */ jsx(Switch, {
+								className: "static after:absolute after:inset-0 after:rounded-[var(--dsw-radius-md)] after:content-['']",
+								checked: team.enabled,
+								disabled: team.disabled ?? false,
+								label: t("menuTeam"),
+								onChange: (next) => {
+									if (team.onToggle(next) === true) close(true);
+								}
 							})]
-						}), /* @__PURE__ */ jsx(Switch, {
-							className: "static after:absolute after:inset-0 after:rounded-[var(--dsw-radius-md)] after:content-['']",
-							checked: team.enabled,
-							disabled: team.disabled ?? false,
-							label: t("menuTeam"),
-							onChange: (next) => {
-								if (team.onToggle(next) === true) close(true);
+						}),
+						showTeam && team?.error != null && /* @__PURE__ */ jsx("div", {
+							className: "mb-[3px] rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)",
+							role: "alert",
+							children: team.error
+						}),
+						reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
+							label: t("menuEffort"),
+							options: effortChoices,
+							value: pending !== null && pending.provider === current?.provider && pending.model === current.model ? pending.reasoningEffort ?? reasoning.defaultEffort : effectiveEffort,
+							disabled: busy,
+							config: sliderConfig,
+							onCommit: (effort) => {
+								chooseEffort(effort, sliderConfig.closeOnCommit);
 							}
-						})]
-					}),
-					showTeam && team?.error != null && /* @__PURE__ */ jsx("div", {
-						className: "mb-[3px] rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)",
-						role: "alert",
-						children: team.error
-					}),
-					reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
-						label: t("menuEffort"),
-						options: effortChoices,
-						value: pending !== null && pending.provider === current?.provider && pending.model === current.model ? pending.reasoningEffort ?? reasoning.defaultEffort : effectiveEffort,
-						disabled: busy,
-						config: sliderConfig,
-						onCommit: (effort) => {
-							chooseEffort(effort, sliderConfig.closeOnCommit);
-						}
-					}, currentModelKey),
-					reasoning !== void 0 && !sliderConfig.enabled && /* @__PURE__ */ jsxs("button", {
-						ref: itemRef(),
-						type: "button",
-						role: "menuitem",
-						"data-root-cell": "effort",
-						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
-						onClick: () => {
-							drill("effort");
-						},
-						children: [
-							/* @__PURE__ */ jsx("span", {
-								className: "flex-none whitespace-nowrap",
-								children: t("menuEffort")
-							}),
-							/* @__PURE__ */ jsx("span", {
-								className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
-								children: effortLabel
-							}),
-							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
-						]
-					})
-				] }),
-				pane === "model" && /* @__PURE__ */ jsxs(Fragment, { children: [
+						}, currentModelKey),
+						reasoning !== void 0 && !sliderConfig.enabled && /* @__PURE__ */ jsxs("button", {
+							ref: itemRef(),
+							type: "button",
+							role: "menuitem",
+							"data-root-cell": "effort",
+							className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+							onClick: () => {
+								drill("effort");
+							},
+							children: [
+								/* @__PURE__ */ jsx("span", {
+									className: "flex-none whitespace-nowrap",
+									children: t("menuEffort")
+								}),
+								/* @__PURE__ */ jsx("span", {
+									className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+									children: effortLabel
+								}),
+								/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+							]
+						})
+					]
+				}),
+				pane === "model" && /* @__PURE__ */ jsxs(Fragment$1, { children: [
 					showSearch && /* @__PURE__ */ jsxs("div", {
 						className: "relative mt-0.5 mb-[3px] shrink-0",
 						children: [/* @__PURE__ */ jsx(Input, {
@@ -2785,7 +2959,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 						children: t(mergedModels.length === 0 ? "emptyModels" : "searchEmpty")
 					})
 				] }),
-				pane === "provider" && /* @__PURE__ */ jsxs(Fragment, { children: [
+				pane === "provider" && /* @__PURE__ */ jsxs(Fragment$1, { children: [
 					error !== null && /* @__PURE__ */ jsxs("div", {
 						role: "alert",
 						className: "flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)",
@@ -2857,6 +3031,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 										children: [/* @__PURE__ */ jsxs("span", {
 											className: "flex min-w-0 flex-1 items-center gap-1 overflow-hidden",
 											children: [/* @__PURE__ */ jsx(VariantRowContent, {
+												renderTag: (tag) => renderTag?.(tag, provider.id),
 												modelName: variant.model.name,
 												label: rowLabel,
 												parsed: variant.parsed,
@@ -2887,6 +3062,11 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 						children: t("emptyProviders")
 					})
 				] }),
+				/* @__PURE__ */ jsx("div", {
+					ref: setExtraTarget,
+					hidden: !submenu,
+					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto"
+				}),
 				pane === "effort" && /* @__PURE__ */ jsx("div", {
 					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
 					children: effortChoices.length === 0 ? /* @__PURE__ */ jsx("div", {
@@ -3042,7 +3222,7 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 			submitTeamMode(enabled);
 		}
 	} : void 0;
-	return /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(ModelMenu, {
+	return /* @__PURE__ */ jsxs(Fragment$1, { children: [/* @__PURE__ */ jsx(ModelMenu, {
 		...props,
 		default: false,
 		catalog: props.catalog ?? state,
@@ -3068,7 +3248,7 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 		},
 		className: "w-[min(440px,100%)] max-h-full",
 		contentClassName: "min-h-0 overflow-y-auto overscroll-contain",
-		footer: /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(Button, {
+		footer: /* @__PURE__ */ jsxs(Fragment$1, { children: [/* @__PURE__ */ jsx(Button, {
 			variant: "outline",
 			disabled: teamPending,
 			"data-modal-autofocus": true,
@@ -3127,4 +3307,4 @@ const config = { composer({ enable }) {
 	for (const listener of listeners) listener();
 } };
 //#endregion
-export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, ExtraMenu, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

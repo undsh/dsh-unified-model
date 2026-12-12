@@ -15,9 +15,9 @@ import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState } from 'react'
 import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { detectLocale, translate } from '@/client/locale'
-import { resetPreferences, updatePreferences, useUnifiedModelPreferences } from '@/client/preferences'
+import { DEFAULT_PREFERENCES, resetPreferences, updatePreferences, useUnifiedModelPreferences } from '@/client/preferences'
 import { resolveEffortLabel } from '@/utils/effort-label'
-import { DEFAULT_SLIDER_CONFIG, resolveSliderConfig } from '@/utils/slider-config'
+import { resolveSliderConfig } from '@/utils/slider-config'
 
 const PREVIEW_OPTIONS: readonly ReasoningSliderOption[] = [
   { key: 'low', effort: 'low', label: 'Low' },
@@ -65,7 +65,7 @@ export function UnifiedModelSettingsSection({ composerEnabled }: { composerEnabl
     if (composerEnabled)
       resetPreferences()
     else
-      updatePreferences(current => ({ ...current, slider: { ...DEFAULT_SLIDER_CONFIG } }))
+      updatePreferences(current => ({ ...current, slider: DEFAULT_PREFERENCES.slider }))
   }
 
   const patchSlider = (patch: Partial<ReasoningSliderConfig>): void => {

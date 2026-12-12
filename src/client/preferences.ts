@@ -12,9 +12,9 @@ export interface UnifiedModelPreferences {
   readonly slider: ReasoningSliderConfig
 }
 
-const DEFAULT_PREFERENCES: UnifiedModelPreferences = {
+export const DEFAULT_PREFERENCES: UnifiedModelPreferences = {
   takeoverComposer: false,
-  slider: { ...DEFAULT_SLIDER_CONFIG },
+  slider: { ...DEFAULT_SLIDER_CONFIG, enabled: true, effect: 'flow' },
 }
 
 const listeners = new Set<() => void>()
@@ -31,7 +31,7 @@ function readStorage(): UnifiedModelPreferences {
     return {
       takeoverComposer: parsed.takeoverComposer === true,
       slider: {
-        ...DEFAULT_SLIDER_CONFIG,
+        ...DEFAULT_PREFERENCES.slider,
         ...(typeof parsed.slider === 'object' && parsed.slider !== null ? parsed.slider : {}),
       },
     }

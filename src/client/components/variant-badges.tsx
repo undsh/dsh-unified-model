@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import type { ModelVariantTag, MultiplierTone, ParsedModelLabel, ParsedMultiplier } from '@/utils/model-label'
 import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Fragment } from 'react'
 
 const MULTIPLIER_TONE_CLASS: Record<MultiplierTone, string> = {
   discount: 'border-[color-mix(in_srgb,var(--dsw-alias-state-success-primary,#1a7f37)_40%,transparent)] text-[var(--dsw-alias-state-success-primary,#1a7f37)]',
@@ -33,6 +34,7 @@ export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier })
 
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
 export function VariantRowContent({
+  renderTag,
   modelName,
   displayName,
   label,
@@ -43,6 +45,7 @@ export function VariantRowContent({
   showRatio = true,
   fallbackText,
 }: {
+  renderTag?: (tag: ModelVariantTag) => ReactNode
   modelName: string
   displayName?: string
   label?: string
@@ -64,7 +67,7 @@ export function VariantRowContent({
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
       {hasVariant && showLabels && parsed.tags.map((tag, index) => (
-        <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
+        <Fragment key={`${tag.text}-${index}`}>{renderTag?.(tag) ?? <VariantTagChip tag={tag} />}</Fragment>
       ))}
       {labelText !== '' && (
         <span className="min-w-0 truncate text-[13px] leading-[18px] font-normal text-inherit">
@@ -79,6 +82,7 @@ export function VariantRowContent({
 
 /** Compact trigger button content placing optional tags to the left of the display name and multiplier to the right. */
 export function TriggerModelContent({
+  renderTag,
   displayName,
   parsed,
   multiplier,
@@ -86,6 +90,7 @@ export function TriggerModelContent({
   showLabels = false,
   showRatio = true,
 }: {
+  renderTag?: (tag: ModelVariantTag) => ReactNode
   displayName?: string
   parsed: ParsedModelLabel
   multiplier?: ParsedMultiplier
@@ -100,7 +105,7 @@ export function TriggerModelContent({
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
       {showLabels && parsed.tags.map((tag, index) => (
-        <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
+        <Fragment key={`${tag.text}-${index}`}>{renderTag?.(tag) ?? <VariantTagChip tag={tag} />}</Fragment>
       ))}
       {badge !== undefined && <Tag className="flex-none" tone={badge.tone}>{badge.text}</Tag>}
       <span className="min-w-0 truncate">{label}</span>

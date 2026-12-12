@@ -67,7 +67,7 @@ const MODEL_SELECT_DEFAULTS = {
   showGroup: true,
 
   /**
-   * Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
+   * React nodes including nested `<ExtraMenu>` components, in order after Group and before Agent Teams and reasoning effort.
    * @type {readonly ReactNode[]}
    */
   extra: [],
@@ -91,6 +91,12 @@ const MODEL_SELECT_DEFAULTS = {
   showLabels: false,
 
   /**
+   * Render a variant tag for a provider. Return `undefined` to use the default tag chip.
+   * @type {(tag: ModelVariantTag, providerId: string) => ReactNode}
+   */
+  renderTag: { $schema: { default: undefined } },
+
+  /**
    * Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharge amber) on the trigger and variant rows.
    * @type {boolean}
    */
@@ -103,7 +109,7 @@ const MODEL_SELECT_DEFAULTS = {
   metadata: { $schema: { default: undefined } },
 
   /**
-   * Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
+   * The slider defaults to compact `flow` in session and default model modes. Session mode respects saved preferences. Controlled mode is opt-in.
    * @type {boolean | ReasoningSliderConfig}
    */
   reasoningSlider: { $schema: { default: undefined } },

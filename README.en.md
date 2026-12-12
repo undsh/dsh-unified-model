@@ -127,6 +127,34 @@ export function ExtendedPicker({ openSettings }: { openSettings: () => void }) {
 }
 ```
 
+### Render a submenu in `extra`
+
+Import `ExtraMenu` directly and mix it with ordinary React nodes. Both the left `label` and the right `value` accept `ReactNode`. Nest menus as needed. Pass `checked` to `ExtraMenu.Item` for a radio choice or omit it for an action. Both menus and individual items support `disabled`.
+
+```tsx
+import { ExtraMenu, ModelSelect } from 'dsh-unified-model'
+import { useState } from 'react'
+
+export function Picker({ sessionId }: { sessionId: string }) {
+  const [mode, setMode] = useState('short')
+  return (
+    <ModelSelect
+      session={sessionId}
+      extra={[
+        <ExtraMenu key="format" label={<strong>Response format</strong>}>
+          <ExtraMenu label="Length" value={<span>{mode === 'short' ? 'Brief' : 'Detailed'}</span>}>
+            <ExtraMenu.Item label="Brief" checked={mode === 'short'} onSelect={() => setMode('short')} />
+            <ExtraMenu.Item label="Detailed" checked={mode === 'full'} onSelect={() => setMode('full')} />
+          </ExtraMenu>
+        </ExtraMenu>,
+      ]}
+    />
+  )
+}
+```
+
+The caller updates state and persists the choice. `onSelect` can return a Promise. Success closes the menu, `false` keeps it open, and throwing displays an error for retry. Esc, Left Arrow or Shift+Tab returns focus to the parent row one level at a time. Submenus never submit a model selection.
+
 ### Controlled mode
 
 Manage selection state externally via `value` and `onChange` — ideal for multi-agent settings or form fields. Pass `catalog` explicitly or omit it to reuse the DSH host catalog automatically.
@@ -177,7 +205,7 @@ export function DefaultModelPicker() {
 
 The inline `reasoningSlider` is adapted from [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy) (MIT). It supports stepped or smooth dragging, with effects that scale with effort. The compact track keeps the pixel flow field and looping gradient. Only the density particles switch to a light sweep.
 
-`<ModelSelect default />` shows the slider for models with reasoning levels. Pass `reasoningSlider={false}` to disable it. Controlled selectors opt in explicitly.
+`<ModelSelect session={sessionId} />` and `<ModelSelect default />` show a compact flow slider for models with reasoning levels. Session mode respects saved slider preferences. Pass `reasoningSlider={false}` to disable it for one picker. Controlled selectors opt in explicitly.
 
 ```tsx
 export function DefaultModelPicker() {
@@ -251,7 +279,7 @@ Error message shown inside the model list pane with a retry action.
 - **Type**: `readonly ReactNode[]`
 - **Default**: `[]`
 
-Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
+React nodes including nested `<ExtraMenu>` components, in order after Group and before Agent Teams and reasoning effort.
 
 ### `labelRecognizers`
 
@@ -314,7 +342,14 @@ Pending model selection currently being persisted, used to render an inline load
 - **Type**: `boolean | ReasoningSliderConfig`
 - **Default**: `{}`
 
-Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
+The slider defaults to compact `flow` in session and default model modes. Session mode respects saved preferences. Controlled mode is opt-in.
+
+### `renderTag`
+
+- **Type**: `(tag: ModelVariantTag, providerId: string) => ReactNode`
+- **Default**: `{}`
+
+Render a variant tag for a provider. Return `undefined` to use the default tag chip.
 
 ### `session`
 
