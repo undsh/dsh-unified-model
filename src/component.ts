@@ -1,5 +1,6 @@
+export type { ModelSelectTeam, ModelSelectVariant } from '@/client/components/model-menu'
 export { ModelSelect } from '@/client/components/model-select'
-export type { ModelSelectProps, ModelSelectTeam, ModelSelectVariant } from '@/client/components/model-select'
+export type { ModelSelectProps } from '@/client/components/model-select'
 export { ReasoningSlider } from '@/client/components/reasoning-slider'
 export type { ReasoningSliderOption } from '@/client/components/reasoning-slider'
 export {

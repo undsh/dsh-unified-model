@@ -348,7 +348,7 @@ declare function ratioForIndex(index: number, count: number): number;
 declare function indexForRatio(ratio: number, count: number): number;
 declare function shouldShowTickLabel(mode: ReasoningSliderTicksMode, index: number, count: number, _activeIndex: number, variant?: ReasoningSliderVariant): boolean;
 //#endregion
-//#region src/client/components/model-select.d.ts
+//#region src/client/components/model-menu.d.ts
 /** Official DSH Agent Teams switch state and callbacks rendered under the Group row. */
 interface ModelSelectTeam {
   /** Current saved Team selection. */
@@ -363,7 +363,7 @@ interface ModelSelectTeam {
 /** Visual border style for the `<ModelSelect />` trigger (`'ghost'` borderless by default, or `'outline'` bordered). */
 type ModelSelectVariant = 'ghost' | 'outline';
 /** Props for the unified model-first selector component `<ModelSelect />`. */
-interface ModelSelectProps {
+interface ModelMenuProps {
   /** Bind directly to the DSH host default model and catalog. Defaults to `false`. */
   readonly default?: boolean;
   /** Custom model catalog. Automatically loads from the DSH host when omitted. */
@@ -410,8 +410,13 @@ interface ModelSelectProps {
   /** Extra CSS class name for the root wrapper. */
   readonly className?: string;
 }
-/** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onChange: onChangeProp, showGroup, extra, showTeam, team, showLabels, showRatio, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
+//#endregion
+//#region src/client/components/model-select.d.ts
+interface ModelSelectProps extends ModelMenuProps {
+  /** Bind the picker to this DSH session instead of writing the global default. */
+  readonly session?: string;
+}
+declare function ModelSelect({ session, ...props }: ModelSelectProps): ReactNode;
 //#endregion
 //#region src/client/components/reasoning-slider.d.ts
 interface ReasoningSliderOption {

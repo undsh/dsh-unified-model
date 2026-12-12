@@ -75,7 +75,7 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     ...init,

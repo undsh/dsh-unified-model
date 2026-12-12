@@ -145,6 +145,22 @@ export function RoleModelPicker({ catalog, value, onChange }) {
 }
 ```
 
+### 会话模式
+
+在 DSH 客户端传入插槽提供的 `sessionId`，组件会跟随该会话的模型目录和推理等级，复用 `/model` 的选择状态。切换模型只写入该会话，不会改全局默认值。即使通过 `config.composer({ enable: false })` 让出了输入栏，其他插件仍可使用此模式。
+
+```tsx
+import { ModelSelect } from 'dsh-unified-model'
+
+export function SessionPicker({ sessionId, locked }: { sessionId: string, locked: boolean }) {
+  return <ModelSelect session={sessionId} disabled={locked} />
+}
+```
+
+会话模式默认使用输入栏布局、用户的滑块偏好和可用的智能体团队开关，支持 `extra`。`session` 优先于 `default`。请按上方集成说明从 DSH 共享模块导入；没有对应会话或会话不支持选择时不渲染，不会回退到全局设置。
+
+需要自定义分组时，调用方可用 `catalog` 提供带 `billingGroup` 的目录，并用 `value.group` 标记当前供应商和模型的分组。模型和推理等级以会话为准。仅切换分组时只调用 `onChange`，不重置推理等级；切换模型时先保存会话模型，成功后再调用 `onChange`。分组的读取和保存由调用方负责。
+
 ### 默认模型模式
 
 传入 `default` 即可直接读写 DSH 宿主全局默认模型，无需维护外部状态。
@@ -298,7 +314,14 @@ Pending model selection currently being persisted, used to render an inline load
 - **Type**: `boolean | ReasoningSliderConfig`
 - **Default**: `{}`
 
-Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
+Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
+
+### `session`
+
+- **Type**: `string`
+- **Default**: `undefined`
+
+Bind the model and effort to a DSH session by ID. Takes precedence over `default` and never updates the global default.
 
 ### `showGroup`
 
@@ -326,7 +349,7 @@ Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharg
 - **Type**: `boolean`
 - **Default**: `false`
 
-Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+Show Agent Teams. Enabled by default in session mode when the projection is available. Other modes require `team`.
 
 ### `team`
 
@@ -340,7 +363,7 @@ Official Agent Teams state and toggle callback; the switch renders only when sup
 - **Type**: `'button' | 'composer'`
 - **Default**: `"button"`
 
-Trigger button layout variant: `'button'` for forms and settings, or `'composer'` for the conversation input bar.
+Trigger button layout. Session mode defaults to `'composer'`; other modes default to `'button'`.
 
 ### `value`
 

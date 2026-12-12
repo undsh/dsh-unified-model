@@ -145,6 +145,22 @@ export function RoleModelPicker({ catalog, value, onChange }) {
 }
 ```
 
+### Session mode
+
+Pass the `sessionId` supplied by a DSH client slot to share the session's model directory, selection, and reasoning effort with `/model`. Changes affect only that session, never the global default. This works even when another plugin calls `config.composer({ enable: false })`.
+
+```tsx
+import { ModelSelect } from 'dsh-unified-model'
+
+export function SessionPicker({ sessionId, locked }: { sessionId: string, locked: boolean }) {
+  return <ModelSelect session={sessionId} disabled={locked} />
+}
+```
+
+Session mode uses the composer layout, user slider preferences and the available Agent Teams switch by default. It supports `extra`. `session` takes precedence over `default`. Import the shared DSH module as described above. Missing or unsupported sessions render nothing instead of falling back to global settings.
+
+For custom groups, pass a `catalog` with `billingGroup` entries and set `value.group` for the matching provider and model. The session owns the model and effort. A group-only change calls `onChange` without resetting effort. A model change calls `onChange` after the session selection succeeds. The caller owns group lookup and persistence.
+
 ### Default model mode
 
 Pass `default` to read and update the DSH host default model directly without external state.
@@ -298,7 +314,14 @@ Pending model selection currently being persisted, used to render an inline load
 - **Type**: `boolean | ReasoningSliderConfig`
 - **Default**: `{}`
 
-Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
+Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
+
+### `session`
+
+- **Type**: `string`
+- **Default**: `undefined`
+
+Bind the model and effort to a DSH session by ID. Takes precedence over `default` and never updates the global default.
 
 ### `showGroup`
 
@@ -326,7 +349,7 @@ Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharg
 - **Type**: `boolean`
 - **Default**: `false`
 
-Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+Show Agent Teams. Enabled by default in session mode when the projection is available. Other modes require `team`.
 
 ### `team`
 
@@ -340,7 +363,7 @@ Official Agent Teams state and toggle callback; the switch renders only when sup
 - **Type**: `'button' | 'composer'`
 - **Default**: `"button"`
 
-Trigger button layout variant: `'button'` for forms and settings, or `'composer'` for the conversation input bar.
+Trigger button layout. Session mode defaults to `'composer'`; other modes default to `'button'`.
 
 ### `value`
 

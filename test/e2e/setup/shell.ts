@@ -29,6 +29,7 @@ function createIsolatedEnv(home: string): NodeJS.ProcessEnv {
     DSH_HOME: home,
     DSH_AGENTS_HOME: join(home, 'agents'),
     DSH_TELEMETRY_DISABLED: '1',
+    UNIFIED_E2E_CATALOG: 'local-catalog-only',
     npm_config_ignore_scripts: 'true',
     CI: 'true',
   }
@@ -169,7 +170,28 @@ export async function launchShell(): Promise<ShellScaffold> {
     await run(['--profile', PROFILE_NAME, '--from-default-profile', 'web', '--dump-config'])
     const linkedRepo = REPO_ROOT.replace(/\\/gu, '/')
     await run(['plugin', '--profile', PROFILE_NAME, 'add', '--ignore-scripts', `link:${linkedRepo}`])
-    await writeFile(patchPath, '- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n')
+    await writeFile(patchPath, `- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+- id: agent-default-model
+  config:
+    provider: local-catalog
+    model: deepseek-flash
+- id: llm-pi-ai
+  config:
+    providers:
+      local-catalog:
+        displayName: Local Catalog
+        apiKeyEnv: UNIFIED_E2E_CATALOG
+        api: openai-completions
+        baseURL: https://catalog.invalid/v1
+        models:
+          - id: deepseek-flash
+            name: DeepSeek V4.1 Flash
+          - id: gpt-5.4
+            name: GPT-5.4
+            reasoningEfforts: {low: low, high: high}
+`)
     await boot()
 
     return {

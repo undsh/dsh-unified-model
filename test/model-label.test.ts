@@ -1,6 +1,5 @@
 import type { ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
 import { describe, expect, it } from 'vitest'
-import { expandNearTokenGroups } from '@/client/hooks/use-neartoken-groups'
 import {
   DEFAULT_LABEL_RECOGNIZERS,
   DEFAULT_MULTIPLIER_RECOGNIZERS,
@@ -123,8 +122,8 @@ describe('parseModelLabel', () => {
   })
 
   it('reads provider captions from the description when the name only carries the provider suffix', () => {
-    const parsed = parseModelLabel('DeepSeek V4.1 Flash @ NearToken', DEFAULT_LABEL_RECOGNIZERS, {
-      providerName: 'NearToken',
+    const parsed = parseModelLabel('DeepSeek V4.1 Flash @ Gateway', DEFAULT_LABEL_RECOGNIZERS, {
+      providerName: 'Gateway',
       description: '低价 · 满血 · 国模 · 0.65x',
     })
     expect(parsed.baseName).toBe('DeepSeek V4.1 Flash')
@@ -134,18 +133,18 @@ describe('parseModelLabel', () => {
   })
 
   it('strips the provider suffix alone when the description names no group', () => {
-    const parsed = parseModelLabel('DeepSeek V4.1 Flash @ NearToken', DEFAULT_LABEL_RECOGNIZERS, {
-      providerName: 'NearToken',
+    const parsed = parseModelLabel('DeepSeek V4.1 Flash @ Gateway', DEFAULT_LABEL_RECOGNIZERS, {
+      providerName: 'Gateway',
     })
     expect(parsed.baseName).toBe('DeepSeek V4.1 Flash')
-    expect(parsed.variantText).toBe('NearToken')
+    expect(parsed.variantText).toBe('Gateway')
     expect(parsed.tags).toEqual([])
     expect(parsed.groupName).toBe('')
   })
 
   it('keeps name bracket tags when the description supplies the channel group', () => {
-    const parsed = parseModelLabel('glm-5.4 @ [低价] NearToken', DEFAULT_LABEL_RECOGNIZERS, {
-      providerName: 'NearToken',
+    const parsed = parseModelLabel('glm-5.4 @ [低价] Gateway', DEFAULT_LABEL_RECOGNIZERS, {
+      providerName: 'Gateway',
       description: '国模 · 0.9x',
     })
     expect(parsed.baseName).toBe('glm-5.4')
@@ -155,7 +154,7 @@ describe('parseModelLabel', () => {
 
   it('leaves a variant suffix that is not the provider name to the generic recognizer', () => {
     const parsed = parseModelLabel('glm-5.4 @ [低价] 线路 A', DEFAULT_LABEL_RECOGNIZERS, {
-      providerName: 'NearToken',
+      providerName: 'Gateway',
       description: '国模 · 0.9x',
     })
     expect(parsed.baseName).toBe('glm-5.4')
@@ -405,18 +404,20 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
     ])
   })
 
-  it('保留 NearToken 的裸模型 ID，按当前模型的实际分组匹配倍率，不引入未启用的模型', () => {
+  it('同一模型的多个计费分组保留裸模型 ID 和各自的倍率', () => {
     const model = 'deepseek-flash'
     const official = '[满血][官Key] DeepSeek'
     const budget = '[低价][满血] DeepSeek 1017'
-    const provider = expandNearTokenGroups({
-      id: 'neartoken',
-      name: 'NearToken',
-      models: [{ id: model, name: 'DeepSeek V4.1 Flash @ NearToken', description: '满血 · 官Key · DeepSeek · 0.65x' }],
-    }, [
-      { model, groups: [{ group: budget, ratio: '0.5x' }, { group: official, ratio: '0.65x' }] },
-      { model: 'hidden', groups: [{ group: official }] },
-    ], { model, group: budget, groups: [official, budget] })
+    const provider = {
+      id: 'gateway',
+      name: 'Gateway',
+      models: [{ group: official, ratio: '0.65x' }, { group: budget, ratio: '0.5x' }].map(billingGroup => ({
+        id: model,
+        name: 'DeepSeek V4.1 Flash @ Gateway',
+        description: '满血 · 官Key · DeepSeek · 0.65x',
+        billingGroup,
+      })),
+    }
     const merged = mergeCatalogModels([provider])
     expect(merged).toHaveLength(1)
     const { variants } = merged[0].providers[0]
@@ -427,9 +428,9 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
     ])
   })
 
-  it('nearToken 只有一个分组时，供应商条目使用完整模型名而非 GPT 分组名', () => {
+  it('只有一个分组时，供应商条目使用完整模型名而非 GPT 分组名', () => {
     const [luna] = mergeCatalogModels([
-      { id: 'neartoken', name: 'NearToken', models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna @ NearToken', description: '官key · GPT · 0.9x' }] },
+      { id: 'gateway', name: 'Gateway', models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna @ Gateway', description: '官key · GPT · 0.9x' }] },
       { id: 'magpie', name: 'Magpie', models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna' }] },
     ])
     const { variants } = luna.providers[0]
@@ -442,11 +443,16 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
 
   it('区分 GPT-6 Luna 模型名和 GPT 分组，不沿用其他分组的倍率', () => {
     const model = 'gpt-6-luna'
-    const provider = expandNearTokenGroups({
-      id: 'neartoken',
-      name: 'NearToken',
-      models: [{ id: model, name: 'GPT-6 Luna @ NearToken', description: '官key · GPT · 0.9x' }],
-    }, [{ model, groups: [{ group: '[官key] GPT', ratio: '0.9x' }, { group: '备用' }] }])
+    const provider = {
+      id: 'gateway',
+      name: 'Gateway',
+      models: [{ group: '[官key] GPT', ratio: '0.9x' }, { group: '备用' }].map(billingGroup => ({
+        id: model,
+        name: 'GPT-6 Luna @ Gateway',
+        description: '官key · GPT · 0.9x',
+        billingGroup,
+      })),
+    }
     const [luna] = mergeCatalogModels([provider, { id: 'magpie', name: 'Magpie', models: [{ id: model, name: 'GPT-6 Luna' }] }])
     expect(luna.providers).toHaveLength(2)
     expect(luna.variants[0].parsed).toMatchObject({ baseName: 'GPT-6 Luna', groupName: 'GPT' })
@@ -456,22 +462,22 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
   it('parses provider captions from descriptions during catalog merging', () => {
     const merged = mergeCatalogModels([
       {
-        id: 'neartoken',
-        name: 'NearToken',
+        id: 'gateway',
+        name: 'Gateway',
         models: [
           {
             id: 'deepseek-v4.1-flash',
-            name: 'DeepSeek V4.1 Flash @ NearToken',
+            name: 'DeepSeek V4.1 Flash @ Gateway',
             description: '低价 · 满血 · 国模 · 0.65x',
           },
           {
             id: 'gpt-5.4',
-            name: 'GPT-5.4 @ NearToken',
+            name: 'GPT-5.4 @ Gateway',
             description: '高价 · 1.2x',
           },
           {
             id: 'glm-5.3',
-            name: 'GLM-5.3 @ NearToken',
+            name: 'GLM-5.3 @ Gateway',
           },
         ],
       },
@@ -490,7 +496,7 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
 
     const glm = merged[2]!.variants[0]!
     expect(glm.parsed.groupName).toBe('')
-    expect(glm.parsed.variantText).toBe('NearToken')
+    expect(glm.parsed.variantText).toBe('Gateway')
     expect(glm.multiplier).toBeUndefined()
   })
 })

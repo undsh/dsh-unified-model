@@ -7,6 +7,12 @@ const MODEL_SELECT_DEFAULTS = {
   default: false,
 
   /**
+   * Bind the model and effort to a DSH session by ID. Takes precedence over `default` and never updates the global default.
+   * @type {string}
+   */
+  session: { $schema: { default: undefined } },
+
+  /**
    * Custom model catalog containing provider groups and optional failures. Automatically loads from the DSH host when omitted.
    * @type {ModelCatalogLike}
    */
@@ -67,7 +73,7 @@ const MODEL_SELECT_DEFAULTS = {
   extra: [],
 
   /**
-   * Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
+   * Show Agent Teams. Enabled by default in session mode when the projection is available. Other modes require `team`.
    * @type {boolean}
    */
   showTeam: false,
@@ -97,7 +103,7 @@ const MODEL_SELECT_DEFAULTS = {
   metadata: { $schema: { default: undefined } },
 
   /**
-   * Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
+   * Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Uses composer preferences in session mode, defaults to `flow` in default model mode, and is opt-in in controlled mode.
    * @type {boolean | ReasoningSliderConfig}
    */
   reasoningSlider: { $schema: { default: undefined } },
@@ -121,7 +127,7 @@ const MODEL_SELECT_DEFAULTS = {
   variant: 'ghost' as const,
 
   /**
-   * Trigger button layout variant: `'button'` for forms and settings, or `'composer'` for the conversation input bar.
+   * Trigger button layout. Session mode defaults to `'composer'`; other modes default to `'button'`.
    * @type {'button' | 'composer'}
    */
   triggerVariant: 'button' as const,

@@ -1,19 +1,16 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ReactNode } from 'react'
-import type { ComposerModelInjected, SessionModelDirectoryState } from '@/client/slots/composer-model'
+import { ModelSelect } from '@/client/components/model-select'
 import { shouldTakeOverComposer, subscribeComposer, useComposerEnabled } from '@/client/config'
 import { detectLocale, translate } from '@/client/locale'
 import { subscribePreferences } from '@/client/preferences'
-import { ComposerModelSeat } from '@/client/slots/composer-model'
+import { bindSessionRuntime } from '@/client/session-runtime'
 import { UnifiedModelSettingsSection } from '@/client/slots/settings-section'
 
 export * from '@/component'
@@ -32,18 +29,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-interface AgentTeamsRemoteLike {
-  readonly agentTeams?: {
-    setEnabled: (sessionId: SessionId, enabled: boolean) => Promise<RemoteResult<void>>
-  }
-}
-
-interface ModelDirectoriesLike {
-  directoryFor: (sessionId: SessionId) => {
-    readonly store: SnapshotStore<SessionModelDirectoryState>
-    load: () => Promise<unknown>
-    select: (selection: ModelSelection) => Promise<RemoteResult<void>>
-  }
+function ComposerModelSeat({ sessionId, locked }: PropsRuntime<'conversation.input.model'>): ReactNode {
+  return <ModelSelect session={sessionId} disabled={locked} />
 }
 
 function UnifiedModelPluginConfigView({ view }: PluginConfigViewProps): ReactNode {
@@ -75,17 +62,11 @@ export function apply(ctx: Context): void {
     ))
 
   ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote'], (scope: Context) => {
-    const models = scope.get('modelDirectories') as ModelDirectoriesLike | undefined
-    const sessions = scope.get('sessions') as ISessions | undefined
-    if (!models || !sessions)
-      return
-    let selectTeamModeFor: ((sessionId: SessionId, enabled: boolean) => Promise<string | null>) | null = null
-    scope.inject(['remote', 'remote.agentTeams'], (remoteScope: Context) => {
-      const agentTeams = remoteScope.get('remote.agentTeams') as AgentTeamsRemoteLike['agentTeams']
-      if (agentTeams === undefined)
-        return
-      selectTeamModeFor = (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled).then(response => response.ok ? null : response.error.message)
-    })
+    scope.effect(() => bindSessionRuntime({
+      sessions: scope.sessions,
+      models: scope.modelDirectories,
+      setTeamMode: (sessionId, enabled) => scope.remote.agentTeams.setEnabled(sessionId, enabled),
+    }))
 
     const COMPOSER_SLOT = 'conversation.input.model'
     const BASE_PRIORITY = -1000
@@ -114,28 +95,7 @@ export function apply(ctx: Context): void {
       activePriority = priority
       release = scope.slots.inject(COMPOSER_SLOT, () =>
         scope.slots.register(
-          {
-            name: COMPOSER_SLOT,
-            priority,
-            inject: (sessionId): ComposerModelInjected => {
-              const directory = models.directoryFor(sessionId)
-              const available = sessions.subagentAddress(sessionId) === undefined
-              return {
-                available,
-                directory: directory.store,
-                load: () => {
-                  if (available)
-                    void directory.load().catch(() => {})
-                },
-                select: (selection: ModelSelection) => available
-                  ? directory.select(selection)
-                  : Promise.resolve(undefined),
-                selectTeamMode: enabled => selectTeamModeFor === null
-                  ? Promise.resolve('agent_team_unavailable')
-                  : selectTeamModeFor(sessionId, enabled),
-              }
-            },
-          },
+          { name: COMPOSER_SLOT, priority },
           ComposerModelSeat,
         ))
     }
