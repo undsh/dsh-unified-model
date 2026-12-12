@@ -173,6 +173,9 @@ export async function launchShell(): Promise<ShellScaffold> {
     await writeFile(patchPath, `- id: ui-settings-models
   config:
     credentialOnboarding: false
+- id: workspace-controller
+  config:
+    documentsDirectory: ${JSON.stringify(join(home, 'documents'))}
 - id: agent-default-model
   config:
     provider: local-catalog
