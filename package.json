@@ -1,7 +1,7 @@
 {
   "name": "dsh-unified-model",
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "packageManager": "pnpm@11.15.1",
   "description": "Unified model-first selector plugin and reusable React component for DSH with variant tags, multipliers, and reasoning effort slider.",
   "author": "Hairy <wwu710632@gmail.com>",
