@@ -32,24 +32,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-interface PluginManagerBundleRowLike {
-  readonly rowId: string
-  readonly moduleName: string
-}
-
-interface PluginManagerBundleLike {
-  readonly name: string
-  readonly rows?: readonly PluginManagerBundleRowLike[]
-}
-
-interface PluginManagerRemoteLike {
-  listBundles: () => Promise<RemoteResult<readonly PluginManagerBundleLike[]>>
-}
-
-interface RemoteEventsLike {
-  $on?: (event: string, listener: () => void) => () => void
-}
-
 interface AgentTeamsRemoteLike {
   readonly agentTeams?: {
     setEnabled: (sessionId: SessionId, enabled: boolean) => Promise<RemoteResult<void>>
@@ -90,72 +72,6 @@ export function apply(ctx: Context): void {
       },
       UnifiedModelPluginConfigView,
     ))
-
-  ctx.inject(['slots', 'remote', 'remote.pluginManager'], (scope: Context) => {
-    const pluginManager = scope.get('remote.pluginManager') as PluginManagerRemoteLike | undefined
-    if (pluginManager === undefined || typeof pluginManager.listBundles !== 'function')
-      return
-
-    const registered = new Map<string, () => void>()
-    let disposed = false
-
-    const syncHostRows = async (): Promise<void> => {
-      try {
-        const answer = await pluginManager.listBundles()
-        if (disposed || !answer?.ok || !Array.isArray(answer.value))
-          return
-
-        const desired = new Set<string>()
-        for (const bundle of answer.value) {
-          for (const row of bundle.rows ?? []) {
-            if (row.moduleName !== PACKAGE_NAME)
-              continue
-            const key = `${bundle.name}#${row.rowId}`
-            if (key !== SELF_ROW_CONFIG_KEY)
-              desired.add(key)
-          }
-        }
-
-        for (const [key, dispose] of registered) {
-          if (!desired.has(key)) {
-            dispose()
-            registered.delete(key)
-          }
-        }
-
-        for (const key of desired) {
-          if (registered.has(key))
-            continue
-          const release = scope.slots.inject('plugins.row.config', () =>
-            scope.slots.register(
-              {
-                name: 'plugins.row.config',
-                key,
-              },
-              UnifiedModelPluginConfigView,
-            ))
-          registered.set(key, release)
-        }
-      }
-      catch {
-        // Ignore when the host profile does not expose plugin management.
-      }
-    }
-
-    void syncHostRows()
-    const remote = scope.get('remote') as RemoteEventsLike | undefined
-    const offChanged = typeof remote?.$on === 'function'
-      ? remote.$on('plugin-manager/changed', () => { void syncHostRows() })
-      : undefined
-
-    scope.effect(() => () => {
-      disposed = true
-      offChanged?.()
-      for (const dispose of registered.values())
-        dispose()
-      registered.clear()
-    })
-  })
 
   ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote'], (scope: Context) => {
     const models = scope.get('modelDirectories') as ModelDirectoriesLike | undefined
