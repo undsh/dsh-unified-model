@@ -91,10 +91,10 @@ const MODEL_SELECT_DEFAULTS = {
   metadata: { $schema: { default: undefined } },
 
   /**
-   * Enable and configure the inline reasoning effort slider (`compact` / `block` / `pill`, drag mode, ticks, and `flow` / `gradient` effects).
+   * Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
    * @type {boolean | ReasoningSliderConfig}
    */
-  reasoningSlider: false,
+  reasoningSlider: { $schema: { default: undefined } },
 
   /**
    * Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`), including provider-description captions such as `tag · group · 0.65x`.

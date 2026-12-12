@@ -35,6 +35,7 @@ export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier })
 export function VariantRowContent({
   modelName,
   displayName,
+  label,
   parsed,
   multiplier,
   badge,
@@ -44,6 +45,7 @@ export function VariantRowContent({
 }: {
   modelName: string
   displayName?: string
+  label?: string
   parsed: ParsedModelLabel
   multiplier?: ParsedMultiplier
   badge?: {
@@ -55,9 +57,9 @@ export function VariantRowContent({
   fallbackText?: string
 }): ReactNode {
   const hasVariant = parsed.variantText !== undefined
-  const labelText = hasVariant && parsed.groupName !== ''
+  const labelText = label ?? (hasVariant && parsed.groupName !== ''
     ? parsed.groupName
-    : (fallbackText ?? displayName ?? modelName)
+    : fallbackText ?? displayName ?? modelName)
 
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">

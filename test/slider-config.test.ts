@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_SLIDER_CONFIG,
   indexForRatio,
   ratioForIndex,
+  resolveModelSliderConfig,
   resolveSliderConfig,
   shouldShowTickLabel,
+  sliderEffectPower,
 } from '@/utils/slider-config'
 
 describe('resolveSliderConfig', () => {
@@ -13,13 +16,39 @@ describe('resolveSliderConfig', () => {
     expect(off.variant).toBe('compact')
     expect(off.dragMode).toBe('step')
     expect(off.effect).toBe('none')
-    expect(off.effectOptions.maxOnly).toBe(true)
+    expect(off.thumbShape).toBe('rounded')
+    expect(off.effectOptions.maxOnly).toBe(false)
 
     const pill = resolveSliderConfig({ variant: 'pill' })
     expect(pill.enabled).toBe(true)
     expect(pill.variant).toBe('pill')
-    expect(pill.effect).toBe('flow')
-    expect(pill.effectOptions.maxOnly).toBe(true)
+    expect(pill.thumbShape).toBe('circle')
+    expect(pill.effect).toBe('dust')
+    expect(pill.effectOptions.maxOnly).toBe(false)
+    expect(pill.effectOptions.trailLength).toBe('short')
+    const block = resolveSliderConfig({ variant: 'block', thumbShape: 'circle', effect: 'dust' })
+    expect(block.thumbShape).toBe('rounded')
+    expect(block.effect).toBe('dust')
+  })
+
+  it('enables flow for default models without forcing it on controlled selectors or explicit overrides', () => {
+    const config = resolveModelSliderConfig(true, undefined, DEFAULT_SLIDER_CONFIG)
+    expect(config.enabled).toBe(true)
+    expect(config.effect).toBe('flow')
+    expect(resolveModelSliderConfig(false, undefined, { enabled: true }).enabled).toBe(false)
+    expect(resolveModelSliderConfig(true, false, DEFAULT_SLIDER_CONFIG).enabled).toBe(false)
+    expect(resolveModelSliderConfig(true, { enabled: false }, DEFAULT_SLIDER_CONFIG).enabled).toBe(false)
+    expect(resolveModelSliderConfig(true, { effect: 'gradient' }, DEFAULT_SLIDER_CONFIG).effect).toBe('gradient')
+    expect(resolveModelSliderConfig(true, true, { effect: 'none' }).effect).toBe('none')
+    expect(resolveModelSliderConfig(true, { variant: 'pill', effect: 'auto' }, DEFAULT_SLIDER_CONFIG).effect).toBe('dust')
+  })
+
+  it('ramps max-only effects within the last snap zone while dragging', () => {
+    expect(sliderEffectPower(1, 1, false)).toBe(0)
+    expect(sliderEffectPower(0.4, 5, false)).toBe(0.4)
+    expect(sliderEffectPower(0.875, 5, true)).toBe(0)
+    expect(sliderEffectPower(0.90625, 5, true)).toBe(0.15625)
+    expect(sliderEffectPower(1, 5, true)).toBe(1)
   })
 
   it('lets component overrides take precedence over global base config and clamps numeric bounds', () => {
@@ -83,6 +112,8 @@ describe('slider geometry and tick visibility', () => {
     expect(shouldShowTickLabel('ends', 3, 4, 1)).toBe(true)
     expect(shouldShowTickLabel('auto', 1, 4, 0)).toBe(true)
     expect(shouldShowTickLabel('auto', 2, 6, 2)).toBe(true)
-    expect(shouldShowTickLabel('auto', 3, 6, 2)).toBe(false)
+    expect(shouldShowTickLabel('auto', 3, 6, 2)).toBe(true)
+    expect(shouldShowTickLabel('auto', 3, 6, 2, 'block')).toBe(false)
+    expect(shouldShowTickLabel('auto', 5, 6, 2, 'block')).toBe(true)
   })
 })

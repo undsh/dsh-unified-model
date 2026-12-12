@@ -85,6 +85,7 @@ export interface CatalogModelLike {
   readonly id: string
   /** Raw model display name (may contain `base @ [tag] group`). */
   readonly name: string
+  readonly billingGroup?: { readonly group: string, readonly ratio?: string }
   /** Optional description (may contain billing multiplier text). */
   readonly description?: string
   /** Optional reasoning effort capabilities. */
@@ -116,6 +117,12 @@ export interface ModelVariantEntry<P extends CatalogProviderLike> {
 export interface MergedProviderGroup<P extends CatalogProviderLike> {
   readonly provider: P
   readonly variants: readonly ModelVariantEntry<P>[]
+}
+
+export function providerRowLabel(variant: ModelVariantEntry<CatalogProviderLike>, displayName: string, variantCount: number): string {
+  if (variantCount === 1)
+    return displayName
+  return variant.parsed.groupName || displayName
 }
 
 export interface MergedModelGroup<P extends CatalogProviderLike> {
@@ -375,13 +382,21 @@ export function mergeCatalogModels<P extends CatalogProviderLike>(
 
   for (const provider of providers) {
     for (const model of provider.models) {
-      const parsed = parseModelLabel(model.name, labelRecognizers, {
+      const label = parseModelLabel(model.name, labelRecognizers, {
         providerName: provider.name,
         ...(model.description === undefined ? {} : { description: model.description }),
       })
+      const billing = model.billingGroup
+      const parsed = billing === undefined
+        ? label
+        : {
+            baseName: label.baseName,
+            variantText: billing.group,
+            ...parseVariantTags(billing.group),
+          }
       const badgeText = model.badge === undefined ? undefined : resolveBadge(model.badge.text)
-      const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers)
-      const fromBadge = fromDescription === undefined
+      const fromDescription = parseMultiplierFromText(billing === undefined ? model.description : billing.ratio, multiplierRecognizers)
+      const fromBadge = billing === undefined && fromDescription === undefined
         ? parseMultiplierFromText(badgeText, multiplierRecognizers)
         : undefined
       const multiplier = fromDescription ?? fromBadge

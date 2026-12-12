@@ -19,10 +19,10 @@ A universal model-first selector plugin and reusable React component library for
 - 🧭 **3-level navigation**: Root menu shows Model / Group / Effort and drills down on demand.
 - 🗂️ **Friendly names & family grouping**: Resolves display names and families from `@earendil-works/pi-ai`.
 - 🏷️ **Generic tag & multiplier parsing**: Parses `@ [tag] group`, `tag · group · ratio` captions, and billing multipliers with extensible recognizer chains.
-- ✨ **Clean trigger layout**: Supports `[labels] Display Name [ratio] Effort`.
+- ✨ **Clean trigger layout**: The component supports optional tags in `[labels] Display Name [ratio] Effort`. See [Custom model tags](#custom-model-tags).
 - ⚡ **Out-of-the-box default mode**: Works controlled or bound to the DSH default model via `<ModelSelect default />`.
-- 🎚️ **Optional reasoning slider**: Off by default; supports compact / block / pill styles and flow / gradient effects (max level by default).
-- 🔌 **Optional composer takeover**: Toggle it in Settings → Model selector or the plugin page (off by default).
+- 🎚️ **Reasoning slider**: Default model mode enables the slider and flow field. Choose compact, block, or pill styling and flow, gradient, or density particles.
+- 🔌 **Optional composer takeover**: Toggle it on the plugin details page (off by default).
 
 ## Preview
 
@@ -42,7 +42,21 @@ Install `dsh-unified-model` in your DSH profile:
 dsh plugin --profile web add dsh-unified-model
 ```
 
-Enable it under Settings → Plugins. Then turn on composer takeover in Settings → Model selector (or the plugin's own settings page) if desired.
+Enable the plugin on the Plugins page. To use the unified selector, open the plugin details and turn on **Take over composer model selector** under **Model selector**.
+
+### Custom model tags
+
+In DSH **Settings → Models**, find your custom provider. **Edit the model name on the right and leave the model ID on the left unchanged.** For example, with `gpt-6.3-astra` as the ID, enter one of these names:
+
+| Model name | Tags | Group name |
+| --- | --- | --- |
+| `GPT 6.3 Astra @ [Personal]` | Personal | None |
+| `xxxx @ [Budget][Backup]` | Budget, Backup | None |
+| `GPT 6.3 Astra @ [Full][Official] Primary` | Full, Official | Primary |
+
+Put a space on each side of `@`. Write each tag in square brackets `[]` with no spaces between tags. The trailing group name is optional. Tags and group names are display labels only; they do not change billing or routing.
+
+Tags appear in the selector's **Group** row and provider list. The chat composer button hides tags by default. Developers can use `<ModelSelect showLabels />` to show them on the button.
 
 ## Integration (Lib)
 
@@ -110,11 +124,13 @@ export function DefaultModelPicker() {
 
 ### Reasoning effort slider
 
-The optional inline `reasoningSlider` is adapted and simplified from [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy) (MIT), keeping compact / block / pill styles, stepped / smooth drag, tick labels, and flow / gradient effects aligned with DSH's native light and dark themes.
+The inline `reasoningSlider` is adapted from [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy) (MIT). It supports stepped or smooth dragging, with effects that scale with effort. The compact track keeps the pixel flow field and looping gradient. Only the density particles switch to a light sweep.
+
+`<ModelSelect default />` shows the slider for models with reasoning levels. Pass `reasoningSlider={false}` to disable it. Controlled selectors opt in explicitly.
 
 ```tsx
 export function DefaultModelPicker() {
-  return <ModelSelect default reasoningSlider />
+  return <ModelSelect default />
 }
 
 // Custom reasoning effort slider options
@@ -129,7 +145,7 @@ export function StyledModelPicker({ value, onChange }) {
         thumbShape: 'circle',
         thumbSize: 'standard',
         ticks: 'auto',
-        effect: 'flow',
+        effect: 'dust',
         closeOnCommit: false,
       }}
     />
@@ -238,9 +254,9 @@ Pending model selection currently being persisted, used to render an inline load
 ### `reasoningSlider`
 
 - **Type**: `boolean | ReasoningSliderConfig`
-- **Default**: `false`
+- **Default**: `{}`
 
-Enable and configure the inline reasoning effort slider (`compact` / `block` / `pill`, drag mode, ticks, and `flow` / `gradient` effects).
+Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
 
 ### `showGroup`
 

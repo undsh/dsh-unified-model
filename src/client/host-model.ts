@@ -8,6 +8,7 @@ export interface ModelSelectionValue {
   readonly provider: string
   /** Model identifier within the provider. */
   readonly model: string
+  readonly group?: string
   /** Optional reasoning effort level identifier. */
   readonly reasoningEffort?: string
 }
@@ -74,7 +75,7 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     ...init,

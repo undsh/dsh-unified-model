@@ -1,5 +1,6 @@
 import type { ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
 import { describe, expect, it } from 'vitest'
+import { expandNearTokenGroups } from '@/client/hooks/use-neartoken-groups'
 import {
   DEFAULT_LABEL_RECOGNIZERS,
   DEFAULT_MULTIPLIER_RECOGNIZERS,
@@ -8,6 +9,7 @@ import {
   parseDescriptionCaption,
   parseModelLabel,
   parseModelMultiplier,
+  providerRowLabel,
   tagHueFor,
 } from '@/utils/model-label'
 import {
@@ -401,6 +403,54 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
       { key: 'deepseek\0deepseek v4 1 pro', count: 1 },
       { key: 'anthropic\0claude opus 4 7', count: 2 },
     ])
+  })
+
+  it('保留 NearToken 的裸模型 ID，按当前模型的实际分组匹配倍率，不引入未启用的模型', () => {
+    const model = 'deepseek-flash'
+    const official = '[满血][官Key] DeepSeek'
+    const budget = '[低价][满血] DeepSeek 1017'
+    const provider = expandNearTokenGroups({
+      id: 'neartoken',
+      name: 'NearToken',
+      models: [{ id: model, name: 'DeepSeek V4.1 Flash @ NearToken', description: '满血 · 官Key · DeepSeek · 0.65x' }],
+    }, [
+      { model, groups: [{ group: budget, ratio: '0.5x' }, { group: official, ratio: '0.65x' }] },
+      { model: 'hidden', groups: [{ group: official }] },
+    ], { model, group: budget, groups: [official, budget] })
+    const merged = mergeCatalogModels([provider])
+    expect(merged).toHaveLength(1)
+    const { variants } = merged[0].providers[0]
+    expect(variants.map(v => providerRowLabel(v, v.parsed.baseName, variants.length))).toEqual(['DeepSeek', 'DeepSeek 1017'])
+    expect(merged[0].variants.map(v => [v.model.id, v.model.billingGroup?.group, v.parsed.groupName, v.multiplier?.label])).toEqual([
+      [model, official, 'DeepSeek', '0.65x'],
+      [model, budget, 'DeepSeek 1017', '0.5x'],
+    ])
+  })
+
+  it('nearToken 只有一个分组时，供应商条目使用完整模型名而非 GPT 分组名', () => {
+    const [luna] = mergeCatalogModels([
+      { id: 'neartoken', name: 'NearToken', models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna @ NearToken', description: '官key · GPT · 0.9x' }] },
+      { id: 'magpie', name: 'Magpie', models: [{ id: 'gpt-6-luna', name: 'GPT-6 Luna' }] },
+    ])
+    const { variants } = luna.providers[0]
+    const [variant] = variants
+    expect(providerRowLabel(variant, variant.parsed.baseName, variants.length)).toBe('GPT-6 Luna')
+    expect(variant.parsed.groupName).toBe('GPT')
+    expect(variant.parsed.tags.map(tag => tag.text)).toEqual(['官key'])
+    expect(variant.multiplier?.label).toBe('0.9x')
+  })
+
+  it('区分 GPT-6 Luna 模型名和 GPT 分组，不沿用其他分组的倍率', () => {
+    const model = 'gpt-6-luna'
+    const provider = expandNearTokenGroups({
+      id: 'neartoken',
+      name: 'NearToken',
+      models: [{ id: model, name: 'GPT-6 Luna @ NearToken', description: '官key · GPT · 0.9x' }],
+    }, [{ model, groups: [{ group: '[官key] GPT', ratio: '0.9x' }, { group: '备用' }] }])
+    const [luna] = mergeCatalogModels([provider, { id: 'magpie', name: 'Magpie', models: [{ id: model, name: 'GPT-6 Luna' }] }])
+    expect(luna.providers).toHaveLength(2)
+    expect(luna.variants[0].parsed).toMatchObject({ baseName: 'GPT-6 Luna', groupName: 'GPT' })
+    expect(luna.variants[1].multiplier).toBeUndefined()
   })
 
   it('parses provider captions from descriptions during catalog merging', () => {

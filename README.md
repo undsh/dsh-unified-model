@@ -19,10 +19,10 @@
 - 🧭 **三级清晰交互**：一级菜单展示「模型 / 分组 / 推理等级」，按需下钻确认。
 - 🗂️ **友好名称与家族分组**：优先读取 `@earendil-works/pi-ai` 名称与分组。
 - 🏷️ **通用标签与倍率解析**：自动解析 `@ [标签] 分组名`、描述中的 `标签 · 分组 · 倍率`，支持自定义识别器链。
-- ✨ **精炼触发器排版**：支持 `[标签] 模型名 [倍率] 推理等级`。
+- ✨ **精炼触发器排版**：组件可选显示标签，支持 `[标签] 模型名 [倍率] 推理等级`。标签写法见[自定义模型标签](#自定义模型标签)。
 - ⚡ **开箱即用默认模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 默认模型。
-- 🎚️ **可选思考强度滑块**：默认关闭，支持紧凑 / 块面 / 胶囊样式、流光 / 渐变动画（最高档触发）。
-- 🔌 **可选输入栏接管**：在「设置 → 模型选择器」或插件页中开启，默认关闭。
+- 🎚️ **思考强度滑块**：模式默认开启滑块和流光场，支持紧凑 / 块面 / 胶囊样式，以及渐变和密度粒子。
+- 🔌 **可选输入栏接管**：在插件详情页中开启，默认关闭。
 
 ## 预览
 
@@ -42,7 +42,21 @@
 dsh plugin --profile web add dsh-unified-model
 ```
 
-在 设置 → 插件 中启用。之后可在 设置 → 模型选择器（或插件页的「统一模型选择器」）中打开「接管主对话模型选择器」。
+在「插件」页启用插件后，可在插件详情页的「模型选择器」中打开「接管主对话模型选择器」。
+
+### 自定义模型标签
+
+在 DSH「设置 → 模型」中找到自定义供应商，**只改右侧的模型名称，左侧的模型 ID 保持不变**。例如，ID 为 `gpt-6.3-astra` 时，名称可以这样填：
+
+| 模型名称 | 标签 | 分组名 |
+| --- | --- | --- |
+| `GPT 6.3 Astra @ [自用]` | 自用 | 无 |
+| `xxxx @ [低价][备用]` | 低价、备用 | 无 |
+| `GPT 6.3 Astra @ [满血][官Key] 主力线路` | 满血、官Key | 主力线路 |
+
+`@` 两侧各留一个空格，标签用英文方括号 `[]`，多个标签紧挨着写。最后的分组名可省略。标签和分组名只用于展示，不会改变实际计费或路由。
+
+在选择器的「分组」和供应商列表中查看标签。主对话输入栏的模型按钮默认不显示标签；开发者可用 `<ModelSelect showLabels />` 在按钮上显示标签。
 
 ## 集成（Lib）
 
@@ -110,11 +124,13 @@ export function DefaultModelPicker() {
 
 ### 思考强度滑块
 
-可选的内联思考强度滑块 `reasoningSlider` 参考并精简自 [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy)（MIT），保留了紧凑 / 块面 / 胶囊样式、逐档 / 平滑拖动、刻度标签及流光 / 渐变动画，并自动跟随 DSH 原生主题。
+内联滑块 `reasoningSlider` 改编自 [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy)（MIT），支持逐档或平滑拖动，动效强度随档位变化。紧凑模式保留像素流光场和循环渐变，仅将密度粒子替换为扫光。
+
+`<ModelSelect default />` 在模型支持推理档位时默认显示滑块，传入 `reasoningSlider={false}` 可关闭。受控模式需显式开启。
 
 ```tsx
 export function DefaultModelPicker() {
-  return <ModelSelect default reasoningSlider />
+  return <ModelSelect default />
 }
 
 // 自定义思考强度滑块样式
@@ -129,7 +145,7 @@ export function StyledModelPicker({ value, onChange }) {
         thumbShape: 'circle',
         thumbSize: 'standard',
         ticks: 'auto',
-        effect: 'flow',
+        effect: 'dust',
         closeOnCommit: false,
       }}
     />
@@ -238,9 +254,9 @@ Pending model selection currently being persisted, used to render an inline load
 ### `reasoningSlider`
 
 - **Type**: `boolean | ReasoningSliderConfig`
-- **Default**: `false`
+- **Default**: `{}`
 
-Enable and configure the inline reasoning effort slider (`compact` / `block` / `pill`, drag mode, ticks, and `flow` / `gradient` effects).
+Configure the inline reasoning effort slider (`flow` / `gradient` / `dust`). Enabled with `flow` in default model mode, otherwise off unless specified.
 
 ### `showGroup`
 

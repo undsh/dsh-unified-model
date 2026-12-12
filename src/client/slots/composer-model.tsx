@@ -10,6 +10,7 @@ import type { UnifiedLocaleKey } from '@/client/locale'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ModelSelect } from '@/client/components/model-select'
+import { useNearTokenGroups } from '@/client/hooks/use-neartoken-groups'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
 
@@ -31,12 +32,16 @@ export interface ComposerModelInjected {
   readonly selectTeamMode: (enabled: boolean) => Promise<string | null>
 }
 
-export type ComposerModelProps = ComposerModelInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection'>
+export type ComposerModelProps = ComposerModelInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection' | 'sessionId'>
 
-export function ComposerModelSeat({
+export function ComposerModelSeat(props: ComposerModelProps): ReactNode {
+  return props.available ? <SessionModelSeat key={props.sessionId} {...props} /> : null
+}
+
+function SessionModelSeat({
+  sessionId,
   locked,
   useProjection,
-  available,
   directory,
   load,
   select,
@@ -53,9 +58,9 @@ export function ComposerModelSeat({
 
   // keep:effect Trigger initial session model catalog load when the composer seat mounts.
   useEffect(() => {
-    if (available && state.status === 'idle')
+    if (state.status === 'idle')
       load()
-  }, [available, state.status, load])
+  }, [state.status, load])
 
   const teamMode = useProjection('agentTeam')
   const modelSelection = useProjection('modelSelection')
@@ -63,13 +68,11 @@ export function ComposerModelSeat({
   const [teamError, setTeamError] = useState<string | null>(null)
   const [confirmingDisable, setConfirmingDisable] = useState(false)
 
+  const routes = useNearTokenGroups(sessionId, state.groups, state.current)
   const catalog = useMemo<ModelCatalogLike>(() => ({
-    groups: state.groups,
+    groups: routes.groups,
     failures: state.failures,
-  }), [state.groups, state.failures])
-
-  if (!available)
-    return null
+  }), [routes.groups, state.failures])
 
   const submitTeamMode = (enabled: boolean, closeConfirmation = false): void => {
     setTeamError(null)
@@ -106,21 +109,21 @@ export function ComposerModelSeat({
     <>
       <ModelSelect
         catalog={catalog}
-        value={state.current}
-        pending={state.pending}
+        value={routes.value}
+        pending={routes.pending ?? state.pending}
         disabled={locked}
         loading={state.status === 'loading'}
-        error={state.error}
-        onReload={load}
+        error={routes.error ?? state.error}
+        onReload={() => {
+          routes.reload()
+          load()
+        }}
         triggerVariant="composer"
         showRatio
         showTeam
         team={team}
         reasoningSlider={preferences.slider}
-        onChange={async (selection) => {
-          const result = await select(selection)
-          return result?.ok === true
-        }}
+        onChange={selection => routes.save(selection, async value => (await select(value))?.ok === true)}
       />
       <Modal
         open={confirmingDisable}

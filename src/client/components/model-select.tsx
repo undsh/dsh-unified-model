@@ -28,10 +28,11 @@ import { EMPTY_CATALOG, useHostModelMetadata, useHostModelState } from '@/client
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
 import { resolveEffortLabel } from '@/utils/effort-label'
-import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
-import { canonicalModelMergeKey, compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
+import { providerRowLabel, resolveBadgeText } from '@/utils/model-label'
+import { compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
 import { rankByName } from '@/utils/rank-by-name'
-import { resolveSliderConfig } from '@/utils/slider-config'
+import { mergeSelectorModels, resolveCatalogDisplay } from '@/utils/selector-models'
+import { resolveModelSliderConfig } from '@/utils/slider-config'
 
 type Pane = 'root' | 'model' | 'provider' | 'effort'
 type ProviderOrigin = 'root' | 'model'
@@ -94,7 +95,7 @@ export interface ModelSelectProps {
   readonly showRatio?: boolean
   /** Optional display-name and family-group metadata table. Defaults to host `@earendil-works/pi-ai` metadata. */
   readonly metadata?: ModelMetadataTable
-  /** Enable and configure the inline reasoning effort slider. Defaults to `false`. */
+  /** 默认模型模式下启用滑条和流光场，可传 false 关闭。 */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig
   /** Custom ordered recognizer chain for parsing variant labels from model names and provider descriptions. */
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
@@ -133,7 +134,7 @@ export function ModelSelect({
   showLabels = false,
   showRatio = true,
   metadata: metadataProp,
-  reasoningSlider = false,
+  reasoningSlider,
   labelRecognizers,
   multiplierRecognizers,
   variant = 'ghost',
@@ -147,13 +148,10 @@ export function ModelSelect({
     translate(resolvedLocale, key, params)
 
   const preferences = useUnifiedModelPreferences()
-  const sliderConfig = useMemo(() => {
-    if (reasoningSlider === false)
-      return resolveSliderConfig(false, preferences.slider)
-    if (reasoningSlider === true)
-      return resolveSliderConfig({ enabled: true }, preferences.slider)
-    return resolveSliderConfig(reasoningSlider, preferences.slider)
-  }, [reasoningSlider, preferences.slider])
+  const sliderConfig = useMemo(
+    () => resolveModelSliderConfig(useDefaultModel, reasoningSlider, preferences.slider),
+    [useDefaultModel, reasoningSlider, preferences.slider],
+  )
 
   const needsHostCatalog = catalogProp === undefined
   const host = useHostModelState(needsHostCatalog, useDefaultModel)
@@ -194,16 +192,8 @@ export function ModelSelect({
     displayName: group.id === 'deepseek-account' ? accountProviderName : group.name,
   })), [catalog.groups, accountProviderName])
 
-  const mergedModels = useMemo(() => mergeCatalogModels(groups, {
+  const mergedModels = useMemo(() => mergeSelectorModels(groups, metadata, {
     resolveBadgeText: text => resolveBadgeText(text, isZh),
-    resolveMergeKey: ({ provider, model, parsed }) => {
-      const resolved = resolveModelDisplay({
-        metadata,
-        candidateIds: [parsed.baseName, model.id, `${provider.id}/${model.id}`],
-        fallbackId: parsed.baseName,
-      })
-      return canonicalModelMergeKey(resolved.group, resolved.displayName)
-    },
     ...(labelRecognizers === undefined ? {} : { labelRecognizers }),
     ...(multiplierRecognizers === undefined ? {} : { multiplierRecognizers }),
   }), [groups, isZh, metadata, labelRecognizers, multiplierRecognizers])
@@ -213,7 +203,8 @@ export function ModelSelect({
       return undefined
     for (const modelGroup of mergedModels) {
       const variant = modelGroup.variants.find(
-        item => item.provider.id === current.provider && item.model.id === current.model,
+        item => item.provider.id === current.provider && item.model.id === current.model
+          && (current.group === undefined || item.model.billingGroup?.group === current.group),
       )
       if (variant !== undefined)
         return { modelGroup, variant }
@@ -228,22 +219,11 @@ export function ModelSelect({
     const resolvedItems = mergedModels.map((modelGroup) => {
       const variantBaseNames = Array.from(new Set(modelGroup.variants.map(variant => variant.parsed.baseName).filter(Boolean)))
       const variantModelIds = Array.from(new Set(modelGroup.variants.map(variant => variant.model.id).filter(Boolean)))
-      const preferredFallback = variantBaseNames.find(name => /\d\.\d/u.test(name)) ?? modelGroup.name
-      const candidateIds = [
-        ...variantBaseNames,
-        ...variantModelIds,
-        ...modelGroup.variants.map(variant => `${variant.provider.id}/${variant.model.id}`),
-      ]
-      const resolved = resolveModelDisplay({
-        metadata,
-        candidateIds,
-        fallbackId: preferredFallback,
-      })
-      const searchAliases = Array.from(new Set([resolved.displayName, ...variantBaseNames, ...variantModelIds]))
+      const searchAliases = Array.from(new Set([modelGroup.displayName, ...variantBaseNames, ...variantModelIds]))
       return {
         modelGroup,
-        displayName: resolved.displayName,
-        group: resolved.group,
+        displayName: modelGroup.displayName,
+        group: modelGroup.group,
         searchName: searchAliases.join(' '),
       }
     })
@@ -268,7 +248,7 @@ export function ModelSelect({
         name: item.searchName,
       }
     })
-  }, [mergedModels, metadata])
+  }, [mergedModels])
 
   const showSearch = mergedModels.length > 4
   const filteredDecorated = useMemo(
@@ -511,7 +491,7 @@ export function ModelSelect({
   }
 
   const choose = (selection: ModelSelectionValue): void => {
-    if (current !== null && current.provider === selection.provider && current.model === selection.model) {
+    if (current !== null && current.provider === selection.provider && current.model === selection.model && current.group === selection.group) {
       closeAfterSelection()
       return
     }
@@ -637,17 +617,8 @@ export function ModelSelect({
   }
 
   const currentDisplay = useMemo(() => {
-    if (currentVariant !== undefined) {
-      return resolveModelDisplay({
-        metadata,
-        candidateIds: [
-          currentVariant.parsed.baseName,
-          currentVariant.model.id,
-          `${currentVariant.provider.id}/${currentVariant.model.id}`,
-        ],
-        fallbackId: currentVariant.parsed.baseName,
-      })
-    }
+    if (currentMatch !== undefined)
+      return currentMatch.modelGroup
     if (current !== null) {
       return resolveModelDisplay({
         metadata,
@@ -656,7 +627,7 @@ export function ModelSelect({
       })
     }
     return undefined
-  }, [currentVariant, current, metadata])
+  }, [currentMatch, current, metadata])
 
   const waiting = currentVariant === undefined && loading
   const unset = current === null
@@ -858,9 +829,12 @@ export function ModelSelect({
 
               {reasoning !== undefined && sliderConfig.enabled && effortChoices.length > 0 && (
                 <ReasoningSlider
+                  key={currentModelKey}
                   label={t('menuEffort')}
                   options={effortChoices}
-                  value={effectiveEffort}
+                  value={pending !== null && pending.provider === current?.provider && pending.model === current.model
+                    ? pending.reasoningEffort ?? reasoning.defaultEffort
+                    : effectiveEffort}
                   disabled={busy}
                   config={sliderConfig}
                   onCommit={(effort) => { chooseEffort(effort, sliderConfig.closeOnCommit) }}
@@ -1011,6 +985,12 @@ export function ModelSelect({
 
           {pane === 'provider' && (
             <>
+              {error !== null && (
+                <div role="alert" className="flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)">
+                  <span>{error}</span>
+                  <Button variant="outline" onClick={onReload}>{t('retry')}</Button>
+                </div>
+              )}
               <div
                 ref={providerGroupsRef}
                 id={`${id}-providers`}
@@ -1027,25 +1007,15 @@ export function ModelSelect({
                           tone: variant.model.badge.tone,
                         }
                       : undefined
-                    const variantDisplay = resolveModelDisplay({
-                      metadata,
-                      candidateIds: [
-                        variant.parsed.baseName,
-                        variant.model.id,
-                        `${provider.id}/${variant.model.id}`,
-                      ],
-                      fallbackId: variant.parsed.baseName,
-                    })
-                    const rowLabel = variant.parsed.variantText !== undefined
-                      ? variant.parsed.groupName
-                      : variantDisplay.displayName
+                    const variantDisplay = resolveCatalogDisplay(provider.id, variant.model.id, variant.parsed.baseName, metadata, labelRecognizers !== undefined)
+                    const rowLabel = providerRowLabel(variant, variantDisplay.providerLabel, variants.length)
                     const signature = [
                       variant.parsed.tags.map(tag => tag.text).join(','),
                       rowLabel,
                       variant.multiplier?.label ?? '',
                       extraBadge?.text ?? '',
                     ].join('\0').toLowerCase()
-                    return { variant, extraBadge, variantDisplay, signature }
+                    return { variant, extraBadge, rowLabel, signature }
                   })
 
                   const signatureCounts = new Map<string, number>()
@@ -1058,9 +1028,10 @@ export function ModelSelect({
 
                   return (
                     <MenuGroup key={provider.id} label={provider.displayName}>
-                      {prepared.map(({ variant, extraBadge, variantDisplay, signature }) => {
-                        const selected = current?.provider === provider.id && current.model === variant.model.id
-                        const rowPending = pending?.provider === provider.id && pending.model === variant.model.id
+                      {prepared.map(({ variant, extraBadge, rowLabel, signature }) => {
+                        const group = variant.model.billingGroup?.group
+                        const selected = currentVariant === variant
+                        const rowPending = pending?.provider === provider.id && pending.model === variant.model.id && pending.group === group
                         const duplicateRow = (signatureCounts.get(signature) ?? 0) > 1
                         const baseKey = `${signature}\0${variant.parsed.baseName.toLowerCase()}`
                         const duplicateBase = (signatureBaseCounts.get(baseKey) ?? 0) > 1
@@ -1074,23 +1045,24 @@ export function ModelSelect({
                             role="menuitemradio"
                             aria-checked={selected}
                             className="box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
-                            key={`${provider.id}:${variant.model.id}`}
+                            key={JSON.stringify([provider.id, variant.model.id, group])}
                             title={variant.model.name}
                             disabled={busy}
                             onClick={() => {
                               choose({
                                 provider: provider.id,
                                 model: variant.model.id,
+                                ...(group === undefined ? {} : { group }),
                                 ...(variant.model.reasoning?.defaultEffort === undefined
                                   ? {}
                                   : { reasoningEffort: variant.model.reasoning.defaultEffort }),
                               })
                             }}
                           >
-                            <span className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                            <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                               <VariantRowContent
                                 modelName={variant.model.name}
-                                displayName={variantDisplay.displayName}
+                                label={rowLabel}
                                 parsed={variant.parsed}
                                 multiplier={variant.multiplier}
                                 badge={extraBadge}

@@ -117,7 +117,7 @@ function bareIdKey(normalized: string): string {
 }
 
 function compactKey(value: string): string {
-  return value.replace(/[-._\s]/gu, '')
+  return value.replace(/(?<=\d)[-._\s]+(?=\d)/gu, ':').replace(/[-._\s]/gu, '')
 }
 
 function cleanDisplayName(rawName: string): string {
@@ -216,26 +216,26 @@ export function buildModelMetadataTable(
   return table
 }
 
-const compactCache = new WeakMap<ModelMetadataTable, ReadonlyMap<string, ModelMetadataEntry>>()
+const compactCache = new WeakMap<ModelMetadataTable, ReadonlyMap<string, ModelMetadataEntry | null>>()
 
-function getCompactIndex(table: ModelMetadataTable): ReadonlyMap<string, ModelMetadataEntry> {
+function getCompactIndex(table: ModelMetadataTable): ReadonlyMap<string, ModelMetadataEntry | null> {
   const cached = compactCache.get(table)
   if (cached !== undefined)
     return cached
-  const index = new Map<string, ModelMetadataEntry>()
+  const index = new Map<string, ModelMetadataEntry | null>()
   for (const [key, entry] of Object.entries(table)) {
     if (key.includes('/'))
       continue
-    const compacted = compactKey(key)
-    if (compacted !== '' && !index.has(compacted))
-      index.set(compacted, entry)
-  }
-  for (const [key, entry] of Object.entries(table)) {
-    if (key.includes('/'))
-      continue
-    const compactedName = compactKey(normalizeIdKey(entry.name))
-    if (compactedName !== '' && !index.has(compactedName))
-      index.set(compactedName, entry)
+    for (const alias of [key, normalizeIdKey(entry.name)]) {
+      const compacted = compactKey(alias)
+      const existing = index.get(compacted)
+      if (compacted === '' || existing === null)
+        continue
+      if (existing === undefined)
+        index.set(compacted, entry)
+      else if (canonicalModelMergeKey(existing.group, existing.name) !== canonicalModelMergeKey(entry.group, entry.name))
+        index.set(compacted, null)
+    }
   }
   compactCache.set(table, index)
   return index
@@ -266,14 +266,14 @@ export function lookupModelMetadata(
     if (bare !== '' && table[bare] !== undefined)
       return table[bare]
     const compacted = compact.get(compactKey(bare))
-    if (compacted !== undefined)
+    if (compacted != null)
       return compacted
     const undated = stripDateSuffix(bare)
     if (undated !== bare && undated !== '') {
       if (table[undated] !== undefined)
         return table[undated]
       const undatedCompact = compact.get(compactKey(undated))
-      if (undatedCompact !== undefined)
+      if (undatedCompact != null)
         return undatedCompact
     }
   }
@@ -380,12 +380,16 @@ export function resolveModelDisplay({
   }
 }
 
-/** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
-export function canonicalModelMergeKey(group: string, displayName: string): string {
-  const normalizedName = displayName
+export function normalizeModelSpelling(displayName: string): string {
+  return displayName
     .replace(/[-._\s]+/gu, ' ')
     .trim()
     .toLowerCase()
+}
+
+/** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
+export function canonicalModelMergeKey(group: string, displayName: string): string {
+  const normalizedName = normalizeModelSpelling(displayName)
   if (normalizedName === '')
     return ''
   const normalizedGroup = group.trim().toLowerCase()

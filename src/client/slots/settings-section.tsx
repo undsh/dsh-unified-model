@@ -8,6 +8,7 @@ import type {
   ReasoningSliderThumbShape,
   ReasoningSliderThumbSize,
   ReasoningSliderTicksMode,
+  ReasoningSliderTrailLength,
   ReasoningSliderVariant,
 } from '@/utils/slider-config'
 import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -25,7 +26,7 @@ const PREVIEW_OPTIONS: readonly ReasoningSliderOption[] = [
   { key: 'xhigh', effort: 'xhigh', label: 'XHigh' },
 ]
 
-function ChoicePills<T extends string>({
+function ChoicePills<T extends string | number>({
   value,
   options,
   onChange,
@@ -53,7 +54,7 @@ function ChoicePills<T extends string>({
   )
 }
 
-export function UnifiedModelSettingsSection({ embedded = false }: { readonly embedded?: boolean } = {}): ReactNode {
+export function UnifiedModelSettingsSection(): ReactNode {
   const locale = detectLocale('auto')
   const t = (key: UnifiedLocaleKey): string => translate(locale, key)
   const prefs = useUnifiedModelPreferences()
@@ -86,14 +87,9 @@ export function UnifiedModelSettingsSection({ embedded = false }: { readonly emb
   return (
     <section className="flex min-w-0 flex-col gap-5 pb-6 text-[13px] leading-5 text-(--dsw-alias-label-primary)">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="m-0 text-sm font-medium text-(--dsw-alias-label-primary)">
-            {embedded ? t('settingsSectionLabel') : t('settingsTitle')}
-          </h3>
-          {!embedded && (
-            <p className="m-0 mt-1 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsDescription')}</p>
-          )}
-        </div>
+        <h3 className="m-0 text-sm font-medium text-(--dsw-alias-label-primary)">
+          {t('settingsSectionLabel')}
+        </h3>
         <Button type="button" size="sm" variant="ghost" onClick={resetPreferences}>
           {t('settingsReset')}
         </Button>
@@ -153,17 +149,19 @@ export function UnifiedModelSettingsSection({ embedded = false }: { readonly emb
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
-          <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsThumbShape')}</span>
-          <ChoicePills<ReasoningSliderThumbShape>
-            value={resolved.thumbShape}
-            options={[
-              { value: 'circle', label: t('settingsThumbCircle') },
-              { value: 'rounded', label: t('settingsThumbRounded') },
-            ]}
-            onChange={thumbShape => patchSlider({ thumbShape })}
-          />
-        </div>
+        {resolved.variant !== 'block' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+            <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsThumbShape')}</span>
+            <ChoicePills<ReasoningSliderThumbShape>
+              value={resolved.thumbShape}
+              options={[
+                { value: 'circle', label: t('settingsThumbCircle') },
+                { value: 'rounded', label: t('settingsThumbRounded') },
+              ]}
+              onChange={thumbShape => patchSlider({ thumbShape })}
+            />
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
           <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsThumbSize')}</span>
@@ -199,29 +197,78 @@ export function UnifiedModelSettingsSection({ embedded = false }: { readonly emb
               { value: 'auto', label: t('settingsEffectAuto') },
               { value: 'none', label: t('settingsEffectNone') },
               { value: 'flow', label: t('settingsEffectFlow') },
+              { value: 'dust', label: t('settingsEffectDust') },
               { value: 'gradient', label: t('settingsEffectGradient') },
             ]}
             onChange={effect => patchSlider({ effect })}
           />
+          {resolved.rawEffect === 'dust' && resolved.variant === 'compact' && (
+            <p className="m-0 w-full text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsEffectDustCompactHelp')}</p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
-          <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectMaxOnly')}</span>
-          <Switch
-            checked={resolved.effectOptions.maxOnly}
-            label={t('settingsEffectMaxOnly')}
-            onChange={maxOnly => patchEffectOptions({ maxOnly })}
-          />
-        </div>
+        {resolved.effect !== 'none' && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+              <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectMaxOnly')}</span>
+              <Switch
+                checked={resolved.effectOptions.maxOnly}
+                label={t('settingsEffectMaxOnly')}
+                onChange={maxOnly => patchEffectOptions({ maxOnly })}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+              <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectSpeed')}</span>
+              <ChoicePills<number>
+                value={resolved.effectOptions.speed}
+                options={[
+                  { value: 0.7, label: t('settingsSpeedSlow') },
+                  { value: 1, label: t('settingsSpeedNormal') },
+                  { value: 1.4, label: t('settingsSpeedFast') },
+                ]}
+                onChange={speed => patchEffectOptions({ speed })}
+              />
+            </div>
+          </>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
-          <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectTrail')}</span>
-          <Switch
-            checked={resolved.effectOptions.trail}
-            label={t('settingsEffectTrail')}
-            onChange={trail => patchEffectOptions({ trail })}
-          />
-        </div>
+        {resolved.effect === 'dust' && resolved.variant !== 'compact' && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+              <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectTrail')}</span>
+              <Switch
+                checked={resolved.effectOptions.trail}
+                label={t('settingsEffectTrail')}
+                onChange={trail => patchEffectOptions({ trail })}
+              />
+            </div>
+            {resolved.effectOptions.trail && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+                <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectTrailLength')}</span>
+                <ChoicePills<ReasoningSliderTrailLength>
+                  value={resolved.effectOptions.trailLength}
+                  options={[
+                    { value: 'short', label: t('settingsTrailShort') },
+                    { value: 'medium', label: t('settingsTrailMedium') },
+                    { value: 'long', label: t('settingsTrailLong') },
+                  ]}
+                  onChange={trailLength => patchEffectOptions({ trailLength })}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {resolved.effect === 'gradient' && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
+            <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsEffectGradientReverse')}</span>
+            <Switch
+              checked={resolved.effectOptions.gradientReverse}
+              label={t('settingsEffectGradientReverse')}
+              onChange={gradientReverse => patchEffectOptions({ gradientReverse })}
+            />
+          </div>
+        )}
 
         <div className="border-t border-(--dsw-alias-border-l3) bg-(--dsw-alias-card-fill) px-4 py-3">
           <div className="mb-2 text-[11px] font-medium text-(--dsw-alias-label-tertiary)">{t('settingsPreview')}</div>

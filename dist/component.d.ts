@@ -76,6 +76,10 @@ interface CatalogModelLike {
   readonly id: string;
   /** Raw model display name (may contain `base @ [tag] group`). */
   readonly name: string;
+  readonly billingGroup?: {
+    readonly group: string;
+    readonly ratio?: string;
+  };
   /** Optional description (may contain billing multiplier text). */
   readonly description?: string;
   /** Optional reasoning effort capabilities. */
@@ -220,6 +224,7 @@ interface ModelSelectionValue {
   readonly provider: string;
   /** Model identifier within the provider. */
   readonly model: string;
+  readonly group?: string;
   /** Optional reasoning effort level identifier. */
   readonly reasoningEffort?: string;
 }
@@ -272,17 +277,17 @@ type ReasoningSliderDragMode = 'step' | 'smooth';
 type ReasoningSliderThumbShape = 'rounded' | 'circle';
 type ReasoningSliderThumbSize = 'standard' | 'large';
 type ReasoningSliderTicksMode = 'auto' | 'always' | 'ends' | 'off';
-type ReasoningSliderEffect = 'auto' | 'none' | 'flow' | 'gradient';
+type ReasoningSliderEffect = 'auto' | 'none' | 'flow' | 'dust' | 'gradient';
 type ReasoningSliderTrailLength = 'short' | 'medium' | 'long';
 /** Fine-grained visual and motion options for the reasoning effort slider effect. */
 interface ReasoningSliderEffectOptions {
-  /** Only play track animations when the highest effort level is selected. Defaults to `true`. */
+  /** 仅在最高档显示动效，默认关闭。 */
   readonly maxOnly?: boolean;
   /** Animation playback speed multiplier (`0.25` to `3`). Defaults to `1`. */
   readonly speed?: number;
-  /** Enable smooth transition trail when moving between effort stops. Defaults to `true`. */
+  /** 密度粒子拖尾，默认开启。 */
   readonly trail?: boolean;
-  /** Transition trail duration preset (`'short' | 'medium' | 'long'`). Defaults to `'medium'`. */
+  /** 粒子尾迹长度，默认短。 */
   readonly trailLength?: ReasoningSliderTrailLength;
   /** Custom CSS color stops used when `effect` is `'gradient'`. */
   readonly gradientColors?: readonly string[];
@@ -297,13 +302,13 @@ interface ReasoningSliderConfig {
   readonly variant?: ReasoningSliderVariant;
   /** Pointer dragging feel (`'step'` snaps to stops, `'smooth'` follows pointer). Defaults to `'step'`. */
   readonly dragMode?: ReasoningSliderDragMode;
-  /** Slider thumb geometry (`'circle' | 'rounded'`). Defaults to `'circle'`. */
+  /** 胶囊默认圆形，紧凑默认圆角方，块面固定圆角方。 */
   readonly thumbShape?: ReasoningSliderThumbShape;
   /** Slider thumb size preset (`'standard' | 'large'`). Defaults to `'standard'`. */
   readonly thumbSize?: ReasoningSliderThumbSize;
   /** Tick label visibility (`'auto' | 'always' | 'ends' | 'off'` or boolean). Defaults to `'auto'`. */
   readonly ticks?: boolean | ReasoningSliderTicksMode;
-  /** Track animation effect (`'auto' | 'none' | 'flow' | 'gradient'`). Defaults to `'auto'`. */
+  /** 轨道动效，默认跟随外观。 */
   readonly effect?: ReasoningSliderEffect;
   /** Additional effect parameters (`maxOnly`, `speed`, `trail`, `gradientColors`). */
   readonly effectOptions?: ReasoningSliderEffectOptions;
@@ -341,8 +346,7 @@ declare function resolveSliderConfig(input: boolean | ReasoningSliderConfig | un
 declare function ratioForIndex(index: number, count: number): number;
 /** Snap a normalized `[0, 1]` track ratio to the nearest discrete effort index. */
 declare function indexForRatio(ratio: number, count: number): number;
-/** Determine whether a tick label should be rendered for the given mode and active index. */
-declare function shouldShowTickLabel(mode: ReasoningSliderTicksMode, index: number, count: number, activeIndex: number): boolean;
+declare function shouldShowTickLabel(mode: ReasoningSliderTicksMode, index: number, count: number, _activeIndex: number, variant?: ReasoningSliderVariant): boolean;
 //#endregion
 //#region src/client/components/model-select.d.ts
 /** Official DSH Agent Teams switch state and callbacks rendered under the Group row. */
@@ -390,7 +394,7 @@ interface ModelSelectProps {
   readonly showRatio?: boolean;
   /** Optional display-name and family-group metadata table. Defaults to host `@earendil-works/pi-ai` metadata. */
   readonly metadata?: ModelMetadataTable;
-  /** Enable and configure the inline reasoning effort slider. Defaults to `false`. */
+  /** 默认模型模式下启用滑条和流光场，可传 false 关闭。 */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig;
   /** Custom ordered recognizer chain for parsing variant labels from model names and provider descriptions. */
   readonly labelRecognizers?: readonly ModelLabelRecognizer[];
@@ -409,16 +413,11 @@ interface ModelSelectProps {
 declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onChange: onChangeProp, showGroup, showTeam, team, showLabels, showRatio, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
 //#endregion
 //#region src/client/components/reasoning-slider.d.ts
-/** Discrete option item rendered on `<ReasoningSlider />`. */
 interface ReasoningSliderOption {
-  /** Stable React key for the effort stop. */
   readonly key: string;
-  /** Effort identifier passed to `onCommit` (`undefined` for provider default). */
   readonly effort: string | undefined;
-  /** Human-readable tick and header label. */
   readonly label: string;
 }
-/** Inline discrete slider for selecting a model's reasoning effort level. */
 declare function ReasoningSlider({ label, options, value, disabled, config, onCommit }: {
   label: string;
   options: readonly ReasoningSliderOption[];
@@ -438,9 +437,10 @@ declare function MultiplierChip({ multiplier }: {
   multiplier: ParsedMultiplier;
 }): ReactNode;
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
-declare function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
+declare function VariantRowContent({ modelName, displayName, label, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
   modelName: string;
   displayName?: string;
+  label?: string;
   parsed: ParsedModelLabel;
   multiplier?: ParsedMultiplier;
   badge?: {

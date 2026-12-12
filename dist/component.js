@@ -24,14 +24,14 @@ const BAYER_4X4 = [
 ].map((value) => value / 16 - .5);
 const ALPHA_STEPS = [
 	0,
-	.14,
-	.34,
-	.64,
+	.12,
+	.3,
+	.62,
 	.92
 ];
 const ALPHA_LEVELS = ALPHA_STEPS.length - 1;
-const SCALE_X = 24;
-const SCALE_Y = 8.5;
+const SCALE_X = 26;
+const SCALE_Y = 9;
 const WARP_AMOUNT = .55;
 const FBM_OCTAVES = 4;
 const CONTRAST = 1.15;
@@ -77,8 +77,8 @@ function readCssRgb(node, varNames) {
 	return null;
 }
 function hash2d(x, y, seed) {
-	let h = x * 374761393 + y * 668265263 + seed * 1274126177 | 0;
-	h = Math.imul(h ^ h >>> 13, 1274126177);
+	let h = x * 374761393 + y * 668265263 + seed * 1274126177;
+	h = (h ^ h >>> 13) * 1274126177;
 	return ((h ^ h >>> 16) >>> 0) / 4294967295;
 }
 function smoothstep(t) {
@@ -107,7 +107,7 @@ function fbm(x, y, octaves, seed) {
 	return sum;
 }
 /** Mount a Canvas 2D domain-warped fBm Bayer-dithered pixel flow field onto `canvas`. */
-function createPixelFlow(canvas, options = {}) {
+function createPixelFlow(canvas, options) {
 	const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d", { alpha: true }) : null;
 	if (ctx === null) return null;
 	const cell = Math.max(2, options.cell ?? 5);
@@ -127,12 +127,6 @@ function createPixelFlow(canvas, options = {}) {
 	const refreshColor = () => {
 		const next = options.color?.();
 		if (next !== null && next !== void 0) rgb = next;
-	};
-	const measureWidth = () => {
-		const spanWidth = options.span?.();
-		if (spanWidth !== void 0 && spanWidth > 0) return spanWidth;
-		const host = canvas.parentElement;
-		return host ? host.getBoundingClientRect().width : canvas.clientWidth || 1;
 	};
 	const paint = () => {
 		if (disposed || imageData === null) return;
@@ -162,7 +156,7 @@ function createPixelFlow(canvas, options = {}) {
 	};
 	const resize = () => {
 		if (disposed) return;
-		const cssWidth = Math.max(cell, measureWidth());
+		const cssWidth = Math.max(cell, options.track.getBoundingClientRect().width);
 		const host = canvas.parentElement;
 		const cssHeight = host ? host.getBoundingClientRect().height : canvas.clientHeight;
 		const nextWidth = Math.max(1, Math.ceil(cssWidth / cell));
@@ -195,11 +189,8 @@ function createPixelFlow(canvas, options = {}) {
 	resize();
 	if (options.reduced?.() ?? false) paint();
 	else if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(loop);
-	const observeTarget = canvas.parentElement ?? canvas;
-	const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
-		resize();
-	}) : null;
-	observer?.observe(observeTarget);
+	const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+	observer?.observe(options.track);
 	return {
 		resize,
 		dispose() {
@@ -213,9 +204,9 @@ function createPixelFlow(canvas, options = {}) {
 //#endregion
 //#region src/utils/slider-config.ts
 const DEFAULT_GRADIENT_COLORS = [
-	"#4c6ef5",
-	"#9775fa",
-	"#f06595"
+	"var(--um-fill)",
+	"var(--um-accent)",
+	"var(--um-particle)"
 ];
 const VARIANTS = [
 	"compact",
@@ -235,6 +226,7 @@ const EFFECTS = [
 	"auto",
 	"none",
 	"flow",
+	"dust",
 	"gradient"
 ];
 const TRAIL_LENGTHS = [
@@ -246,15 +238,14 @@ const DEFAULT_SLIDER_CONFIG = {
 	enabled: false,
 	variant: "compact",
 	dragMode: "step",
-	thumbShape: "circle",
 	thumbSize: "standard",
 	ticks: "auto",
 	effect: "auto",
 	effectOptions: {
-		maxOnly: true,
+		maxOnly: false,
 		speed: 1,
 		trail: true,
-		trailLength: "medium",
+		trailLength: "short",
 		gradientColors: [],
 		gradientReverse: false
 	},
@@ -285,12 +276,12 @@ function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 	const overrides = typeof input === "object" && input !== null ? input : {};
 	const variant = pickOne(overrides.variant ?? base.variant, VARIANTS, "compact");
 	const dragMode = pickOne(overrides.dragMode ?? base.dragMode, DRAG_MODES, "step");
-	const thumbShape = pickOne(overrides.thumbShape ?? base.thumbShape, THUMB_SHAPES, "circle");
+	const thumbShape = variant === "block" ? "rounded" : pickOne(overrides.thumbShape ?? base.thumbShape, THUMB_SHAPES, variant === "pill" ? "circle" : "rounded");
 	const thumbSize = pickOne(overrides.thumbSize ?? base.thumbSize, THUMB_SIZES, "standard");
 	const baseTicks = normalizeTicks(base.ticks, "auto");
 	const ticks = normalizeTicks(overrides.ticks, baseTicks);
 	const rawEffect = pickOne(overrides.effect ?? base.effect, EFFECTS, "auto");
-	const effect = rawEffect === "auto" ? variant === "pill" ? "flow" : "none" : rawEffect;
+	const effect = rawEffect === "auto" ? variant === "pill" ? "dust" : "none" : rawEffect;
 	const baseFx = base.effectOptions ?? {};
 	const overrideFx = overrides.effectOptions ?? {};
 	const gradientColors = (overrideFx.gradientColors ?? baseFx.gradientColors ?? []).map((color) => sanitizeColor(color)).filter((color) => color !== void 0).slice(0, 6);
@@ -306,16 +297,23 @@ function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 		effect,
 		rawEffect,
 		effectOptions: {
-			maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? true,
+			maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? false,
 			speed: clampSpeed(overrideFx.speed ?? baseFx.speed ?? 1),
 			trail: overrideFx.trail ?? baseFx.trail ?? true,
-			trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, "medium"),
+			trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, "short"),
 			gradientColors,
 			gradientReverse: overrideFx.gradientReverse ?? baseFx.gradientReverse ?? false
 		},
 		closeOnCommit: overrides.closeOnCommit ?? base.closeOnCommit ?? false,
 		keyboardDebounceMs
 	};
+}
+function resolveModelSliderConfig(useDefaultModel, input, preferences) {
+	const base = useDefaultModel && (!preferences.effect || preferences.effect === "auto") ? {
+		...preferences,
+		effect: "flow"
+	} : preferences;
+	return resolveSliderConfig(input ?? useDefaultModel, base);
 }
 /** Convert a discrete effort index into a normalized `[0, 1]` track ratio. */
 function ratioForIndex(index, count) {
@@ -327,243 +325,404 @@ function indexForRatio(ratio, count) {
 	if (count <= 1) return 0;
 	return Math.round(Math.min(1, Math.max(0, ratio)) * (count - 1));
 }
-/** Determine whether a tick label should be rendered for the given mode and active index. */
-function shouldShowTickLabel(mode, index, count, activeIndex) {
-	if (mode === "off") return false;
-	if (mode === "always") return true;
-	if (mode === "ends") return index === 0 || index === count - 1;
-	if (count <= 4) return true;
-	return index === 0 || index === count - 1 || index === activeIndex;
+function sliderEffectPower(ratio, count, maxOnly) {
+	if (count <= 1) return 0;
+	if (!maxOnly) return ratio;
+	const start = 1 - .5 / (count - 1);
+	const t = Math.max(0, Math.min(1, (ratio - start) / (1 - start)));
+	return t * t * (3 - 2 * t);
+}
+function resolveTickMode(mode, variant) {
+	return mode === "auto" ? variant === "block" ? "ends" : "always" : mode;
+}
+function shouldShowTickLabel(mode, index, count, _activeIndex, variant = "compact") {
+	const resolved = resolveTickMode(mode, variant);
+	return resolved === "always" || resolved === "ends" && (index === 0 || index === count - 1);
 }
 //#endregion
 //#region src/client/components/reasoning-slider.tsx
-function PixelFlowCanvas({ trackRef, cell, power, speed }) {
+const PARTICLES = [
+	{
+		top: 4,
+		duration: 3,
+		delay: 0,
+		depth: .9
+	},
+	{
+		top: 9,
+		duration: 4.3,
+		delay: -.7,
+		depth: .2
+	},
+	{
+		top: 14,
+		duration: 3.6,
+		delay: -1.4,
+		depth: .55
+	},
+	{
+		top: 19,
+		duration: 4.6,
+		delay: -2.1,
+		depth: .1
+	},
+	{
+		top: 6,
+		duration: 3.9,
+		delay: -.3,
+		depth: .35
+	},
+	{
+		top: 11,
+		duration: 3.2,
+		delay: -1.8,
+		depth: .75
+	},
+	{
+		top: 16,
+		duration: 2.8,
+		delay: -1.1,
+		depth: 1
+	},
+	{
+		top: 21,
+		duration: 3.4,
+		delay: -2.5,
+		depth: .65
+	}
+];
+const TRAIL_SCALE = {
+	short: 1,
+	medium: 2.2,
+	long: 4.4
+};
+const DISCS = {
+	compact: {
+		viewBox: "0 0 16 16",
+		center: 8,
+		radius: 7,
+		stroke: 2
+	},
+	pill: {
+		viewBox: "0 0 32 32",
+		center: 16,
+		radius: 15.25,
+		stroke: 1.5
+	}
+};
+function sliderGeometry({ variant, thumbShape, thumbSize }) {
+	const disc = variant !== "block" && thumbShape === "circle" ? DISCS[variant] : void 0;
+	const compactSize = disc ? 16 : 12;
+	const base = {
+		compact: {
+			pad: 6,
+			width: compactSize,
+			height: compactSize,
+			track: 20
+		},
+		block: {
+			pad: 14,
+			width: 24,
+			height: 28,
+			track: 28
+		},
+		pill: {
+			pad: 16,
+			width: 32,
+			height: 32,
+			track: 28
+		}
+	}[variant];
+	const scale = thumbSize === "large" ? 1.2 : 1;
+	return {
+		disc,
+		pad: Math.round(base.pad * scale),
+		width: Math.round(base.width * scale),
+		height: Math.round(base.height * scale),
+		track: base.track
+	};
+}
+function sliderPosition(ratio) {
+	return `calc(var(--um-pad) + ${ratio} * (100% - 2 * var(--um-pad)))`;
+}
+function gradientImage(stops) {
+	const colors = stops.length >= 2 ? stops : DEFAULT_GRADIENT_COLORS;
+	const tile = [
+		...colors,
+		...colors,
+		colors[0]
+	];
+	return `linear-gradient(90deg, ${tile.map((color, i) => `${color} ${(100 * i / (tile.length - 1)).toFixed(3)}%`).join(", ")})`;
+}
+function SliderEffect({ config, trackRef, power }) {
+	const { variant, effect, effectOptions: fx } = config;
+	const thin = variant === "compact";
+	const layerRef = useRef(null);
 	const canvasRef = useRef(null);
-	const liveRef = useRef({
+	const live = useRef({
 		power,
-		speed
+		speed: fx.speed
 	});
-	liveRef.current = {
+	live.current = {
 		power,
-		speed
+		speed: fx.speed
 	};
 	useEffect(() => {
+		const layer = layerRef.current;
+		if (!layer?.getAnimations) return;
+		for (const animation of layer.getAnimations({ subtree: true })) animation.playbackRate = (.55 + 1.7 * power) * fx.speed;
+	}, [
+		effect,
+		variant,
+		power,
+		fx.speed
+	]);
+	useEffect(() => {
 		const canvas = canvasRef.current;
-		if (canvas === null) return void 0;
-		const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const field = createPixelFlow(canvas, {
-			cell,
-			color: () => readCssRgb(canvas, ["--dsh-um-effect"]) ?? [
-				255,
-				255,
-				255
-			],
-			span: () => trackRef.current?.getBoundingClientRect().width ?? 0,
-			power: () => liveRef.current.power,
-			speed: () => liveRef.current.speed,
-			reduced: () => reduced
+		const track = trackRef.current;
+		if (!canvas || !track) return;
+		const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+		const start = () => createPixelFlow(canvas, {
+			track,
+			cell: variant === "compact" ? 3 : 5,
+			color: () => readCssRgb(canvas, ["--um-particle", "--um-accent"]),
+			power: () => live.current.power,
+			speed: () => live.current.speed,
+			reduced: () => motion?.matches ?? false
 		});
+		let field = start();
+		const restart = () => {
+			field?.dispose();
+			field = start();
+		};
+		motion?.addEventListener("change", restart);
 		return () => {
+			motion?.removeEventListener("change", restart);
 			field?.dispose();
 		};
-	}, [trackRef, cell]);
-	return /* @__PURE__ */ jsx("canvas", {
-		ref: canvasRef,
-		"aria-hidden": "true",
-		className: "dsh-um-pixel-flow pointer-events-none absolute top-0 left-0 block rounded-[inherit]"
+	}, [
+		trackRef,
+		effect,
+		variant
+	]);
+	return /* @__PURE__ */ jsxs("span", {
+		ref: layerRef,
+		className: "dsh-um-fx",
+		"data-trail": fx.trail ? "" : void 0,
+		style: {
+			"--um-power": power,
+			"--um-floor": fx.maxOnly ? 0 : .18,
+			"--um-scale": TRAIL_SCALE[fx.trailLength]
+		},
+		children: [
+			effect === "gradient" && /* @__PURE__ */ jsx("span", {
+				className: "dsh-um-gradient",
+				style: {
+					backgroundImage: gradientImage(fx.gradientColors),
+					animationDirection: fx.gradientReverse ? "reverse" : "normal"
+				}
+			}),
+			effect === "flow" && /* @__PURE__ */ jsx("canvas", {
+				ref: canvasRef,
+				className: "dsh-um-pixel-flow"
+			}),
+			effect === "dust" && /* @__PURE__ */ jsx("span", { className: "dsh-um-sheen" }),
+			effect === "dust" && !thin && PARTICLES.map(({ top, duration, delay, depth }, index) => /* @__PURE__ */ jsx("span", {
+				className: "dsh-um-path",
+				style: {
+					top,
+					"animationDuration": `${duration}s`,
+					"animationDelay": `${delay}s`,
+					"--um-index": index,
+					"--um-size": `${(1.1 + 1.2 * depth).toFixed(2)}px`,
+					"--um-tail": `${(7 + 16 * depth).toFixed(1)}px`
+				},
+				children: /* @__PURE__ */ jsx("i", { style: { opacity: (.45 + .55 * depth).toFixed(2) } })
+			}, top))
+		]
 	});
 }
-/** Inline discrete slider for selecting a model's reasoning effort level. */
 function ReasoningSlider({ label, options, value, disabled = false, config, onCommit }) {
 	const count = options.length;
 	const committedIndex = Math.max(0, options.findIndex((option) => option.effort === value));
-	const [dragging, setDragging] = useState(false);
 	const [dragRatio, setDragRatio] = useState(null);
 	const [pendingIndex, setPendingIndex] = useState(null);
 	const trackRef = useRef(null);
 	const debounceTimer = useRef(null);
-	const dragRatioRef = useRef(null);
-	useEffect(() => () => {
-		if (debounceTimer.current !== null) clearTimeout(debounceTimer.current);
-	}, []);
+	const cancelKeyboard = () => {
+		if (debounceTimer.current !== null) {
+			clearTimeout(debounceTimer.current);
+			debounceTimer.current = null;
+		}
+	};
 	useEffect(() => {
 		setPendingIndex(null);
-	}, [committedIndex]);
+		setDragRatio(null);
+		return cancelKeyboard;
+	}, [
+		value,
+		count,
+		disabled
+	]);
 	if (count === 0) return null;
-	const activeIndex = dragging ? config.dragMode === "step" && dragRatio !== null ? indexForRatio(dragRatio, count) : committedIndex : pendingIndex ?? committedIndex;
-	const visualRatio = dragging && dragRatio !== null ? config.dragMode === "smooth" ? dragRatio : ratioForIndex(indexForRatio(dragRatio, count), count) : ratioForIndex(activeIndex, count);
-	const displayOption = options[activeIndex] ?? options[committedIndex] ?? options[0];
-	const isMaxLevel = activeIndex === count - 1 && count > 1;
-	const effectActive = config.effect !== "none" && (!config.effectOptions.maxOnly || isMaxLevel) && visualRatio > 0;
-	const speedDuration = (baseSeconds) => `${(baseSeconds / config.effectOptions.speed).toFixed(2)}s`;
-	const gradientStops = config.effectOptions.gradientColors.length >= 2 ? config.effectOptions.gradientColors : DEFAULT_GRADIENT_COLORS;
-	const trailTransition = dragging && config.dragMode === "smooth" ? "none" : config.effectOptions.trail ? config.effectOptions.trailLength === "long" ? "320ms cubic-bezier(0.22, 1, 0.36, 1)" : config.effectOptions.trailLength === "short" ? "110ms ease-out" : "200ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
-	const styleVars = {
-		"--dsh-um-track": "var(--dsw-alias-border-l2)",
-		"--dsh-um-fill": "var(--dsw-alias-state-business-primary)",
-		"--dsh-um-thumb": "var(--dsw-alias-bg-layer-1)",
-		"--dsh-um-thumb-border": "var(--dsw-alias-border-l4)",
-		"--dsh-um-tick": "var(--dsw-alias-label-tertiary)",
-		"--dsh-um-effect": "rgba(255, 255, 255, 0.65)",
-		"--dsh-um-fx-duration": speedDuration(config.effect === "gradient" ? 3 : 2.2)
+	const { pad, width, height, track, disc } = sliderGeometry(config);
+	const following = config.dragMode === "smooth" && dragRatio !== null;
+	const activeIndex = dragRatio !== null && !following ? indexForRatio(dragRatio, count) : pendingIndex ?? committedIndex;
+	const ratio = following ? dragRatio : ratioForIndex(activeIndex, count);
+	const position = sliderPosition(ratio);
+	const displayOption = options[activeIndex] ?? options[committedIndex];
+	const tickMode = resolveTickMode(config.ticks, config.variant);
+	const showTicks = tickMode !== "off" && count > 1;
+	const commitIndex = (index) => {
+		cancelKeyboard();
+		setDragRatio(null);
+		setPendingIndex(null);
+		const option = options[index];
+		if (!disabled && option && option.effort !== value) onCommit(option.effort);
 	};
-	const commitIndex = (nextIndex) => {
-		const clamped = Math.min(count - 1, Math.max(0, nextIndex));
-		const option = options[clamped];
-		if (option === void 0) return;
-		setPendingIndex(clamped);
-		if (option.effort !== value) onCommit(option.effort);
-	};
-	const scheduleKeyboardCommit = (nextIndex) => {
-		const clamped = Math.min(count - 1, Math.max(0, nextIndex));
-		setPendingIndex(clamped);
-		if (debounceTimer.current !== null) clearTimeout(debounceTimer.current);
-		debounceTimer.current = setTimeout(() => {
-			debounceTimer.current = null;
-			commitIndex(clamped);
-		}, config.keyboardDebounceMs);
-	};
-	const ratioFromClientX = (clientX) => {
-		const rect = trackRef.current?.getBoundingClientRect();
-		if (!rect || rect.width <= 0) return ratioForIndex(committedIndex, count);
-		return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+	const ratioAt = (event) => {
+		const rect = event.currentTarget.getBoundingClientRect();
+		const span = Math.max(1, rect.width - 2 * pad);
+		return Math.min(1, Math.max(0, (event.clientX - rect.left - pad) / span));
 	};
 	const onPointerDown = (event) => {
-		if (disabled || event.button !== 0) return;
+		if (disabled || count < 2 || event.button !== 0 || !event.isPrimary) return;
 		event.preventDefault();
+		cancelKeyboard();
+		setPendingIndex(null);
 		event.currentTarget.setPointerCapture(event.pointerId);
 		event.currentTarget.focus();
-		const nextRatio = ratioFromClientX(event.clientX);
-		dragRatioRef.current = nextRatio;
-		setDragging(true);
-		setDragRatio(nextRatio);
+		setDragRatio(ratioAt(event));
 	};
 	const onPointerMove = (event) => {
-		if (!dragging || disabled) return;
-		const nextRatio = ratioFromClientX(event.clientX);
-		dragRatioRef.current = nextRatio;
-		setDragRatio(nextRatio);
+		if (dragRatio !== null && !disabled && event.currentTarget.hasPointerCapture(event.pointerId)) setDragRatio(ratioAt(event));
 	};
-	const finishDrag = (commit) => {
-		if (!dragging) return;
-		const finalRatio = dragRatioRef.current;
-		dragRatioRef.current = null;
-		setDragging(false);
-		setDragRatio(null);
-		if (commit && finalRatio !== null) commitIndex(indexForRatio(finalRatio, count));
+	const onPointerUp = (event) => {
+		if (dragRatio === null || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+		event.currentTarget.releasePointerCapture(event.pointerId);
+		commitIndex(indexForRatio(ratioAt(event), count));
 	};
 	const onSliderKeyDown = (event) => {
-		if (disabled) return;
-		const current = pendingIndex ?? committedIndex;
-		let next = null;
-		if (event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "PageUp") next = Math.min(count - 1, current + 1);
-		else if (event.key === "ArrowLeft" || event.key === "ArrowDown" || event.key === "PageDown") next = Math.max(0, current - 1);
+		if (disabled || event.nativeEvent.isComposing) return;
+		let next;
+		if (event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "PageUp") next = Math.min(count - 1, activeIndex + 1);
+		else if (event.key === "ArrowLeft" || event.key === "ArrowDown" || event.key === "PageDown") next = Math.max(0, activeIndex - 1);
 		else if (event.key === "Home") next = 0;
 		else if (event.key === "End") next = count - 1;
-		if (next === null) return;
+		else return;
 		event.preventDefault();
 		event.stopPropagation();
-		scheduleKeyboardCommit(next);
+		cancelKeyboard();
+		setDragRatio(null);
+		setPendingIndex(next);
+		debounceTimer.current = setTimeout(commitIndex, config.keyboardDebounceMs, next);
 	};
-	const trackHeightClass = config.variant === "block" ? "h-6 rounded-[6px]" : config.variant === "pill" ? "h-6 rounded-full" : "h-1.5 rounded-full";
-	const thumbSizePx = config.variant === "block" ? config.thumbSize === "large" ? 14 : 10 : config.variant === "pill" ? config.thumbSize === "large" ? 20 : 18 : config.thumbSize === "large" ? 18 : 14;
-	const thumbRadiusClass = config.thumbShape === "rounded" ? "rounded-[4px]" : "rounded-full";
-	const fillStyle = {
-		width: `${(visualRatio * 100).toFixed(2)}%`,
-		background: effectActive && config.effect === "gradient" ? `linear-gradient(90deg, ${gradientStops.join(", ")})` : "var(--dsh-um-fill)",
-		transition: trailTransition === "none" ? "none" : `width ${trailTransition}`
-	};
-	const thumbStyle = {
-		left: `${(visualRatio * 100).toFixed(2)}%`,
-		width: `${thumbSizePx}px`,
-		height: config.variant === "block" ? "18px" : `${thumbSizePx}px`,
-		background: "var(--dsh-um-thumb)",
-		borderColor: "var(--dsh-um-thumb-border)",
-		transition: trailTransition === "none" ? "none" : `left ${trailTransition}`
-	};
-	const usePixelFlow = effectActive && config.effect === "flow";
-	const pixelFlowCell = config.variant === "compact" ? 3 : 4;
 	return /* @__PURE__ */ jsxs("div", {
-		className: "flex flex-col gap-1.5 px-2 pt-1.5 pb-2 select-none",
-		style: styleVars,
-		onMouseDown: (event) => {
-			event.stopPropagation();
+		className: "dsh-um-slider flex flex-col gap-0.5 px-2 pt-1 pb-1.5 select-none",
+		"data-variant": config.variant,
+		"data-shape": config.thumbShape,
+		style: {
+			"--um-pad": `${pad}px`,
+			"--um-levels": count
 		},
-		children: [
-			/* @__PURE__ */ jsxs("div", {
-				className: "flex items-baseline justify-between gap-2 text-[13px] leading-5",
-				children: [/* @__PURE__ */ jsx("span", {
-					className: "flex-none text-(--dsw-alias-label-primary)",
-					children: label
-				}), /* @__PURE__ */ jsx("span", {
-					className: "min-w-0 truncate text-right text-xs font-medium text-(--dsw-alias-label-tertiary) tabular-nums",
-					children: displayOption.label
-				})]
-			}),
-			/* @__PURE__ */ jsxs("div", {
+		onMouseDown: (event) => event.stopPropagation(),
+		children: [/* @__PURE__ */ jsxs("div", {
+			className: "flex items-baseline justify-between gap-2 text-[13px] leading-5",
+			children: [/* @__PURE__ */ jsx("span", {
+				className: "flex-none text-(--dsw-alias-label-primary)",
+				children: label
+			}), !showTicks && /* @__PURE__ */ jsx("span", {
+				className: "min-w-0 truncate text-(--dsw-alias-label-tertiary)",
+				"aria-live": "polite",
+				children: displayOption.label
+			})]
+		}), /* @__PURE__ */ jsxs("div", {
+			className: "relative pt-1",
+			children: [/* @__PURE__ */ jsxs("div", {
 				ref: trackRef,
 				role: "slider",
 				tabIndex: disabled ? -1 : 0,
 				"aria-label": label,
 				"aria-valuemin": 0,
-				"aria-valuemax": Math.max(0, count - 1),
+				"aria-valuemax": count - 1,
 				"aria-valuenow": activeIndex,
 				"aria-valuetext": displayOption.label,
 				"aria-disabled": disabled,
-				className: "relative flex h-6 cursor-pointer items-center outline-none focus-visible:rounded-[var(--dsw-radius-md)] focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50",
+				className: "dsh-um-track relative cursor-pointer touch-none rounded-(--dsw-radius-sm) outline-none aria-disabled:cursor-progress",
+				"data-follow": following ? "" : void 0,
+				style: { height: track },
 				onPointerDown,
 				onPointerMove,
-				onPointerUp: () => {
-					finishDrag(true);
-				},
-				onPointerCancel: () => {
-					finishDrag(false);
-				},
+				onPointerUp,
+				onPointerCancel: () => setDragRatio(null),
+				onLostPointerCapture: () => setDragRatio(null),
 				onKeyDown: onSliderKeyDown,
-				children: [/* @__PURE__ */ jsxs("div", {
-					className: `relative w-full overflow-hidden ${trackHeightClass}`,
-					style: { background: "var(--dsh-um-track)" },
-					children: [/* @__PURE__ */ jsx("div", {
-						className: `relative h-full overflow-hidden ${effectActive && config.effect === "gradient" ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? " dsh-um-fx-gradient-reverse" : ""}` : ""}`,
-						style: fillStyle,
-						children: usePixelFlow && /* @__PURE__ */ jsx(PixelFlowCanvas, {
+				children: [
+					config.variant !== "block" && /* @__PURE__ */ jsx("span", {
+						className: "dsh-um-rail",
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ jsx("span", {
+						className: "dsh-um-fill",
+						"aria-hidden": "true",
+						style: { width: position },
+						children: config.effect !== "none" && count > 1 && /* @__PURE__ */ jsx(SliderEffect, {
+							config,
 							trackRef,
-							cell: pixelFlowCell,
-							power: visualRatio,
-							speed: config.effectOptions.speed
+							power: sliderEffectPower(ratio, count, config.effectOptions.maxOnly)
 						})
-					}), count > 1 && options.map((option, index) => {
-						return /* @__PURE__ */ jsx("span", {
-							className: "pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
-							style: {
-								left: `${(ratioForIndex(index, count) * 100).toFixed(2)}%`,
-								background: index <= activeIndex ? "rgba(255, 255, 255, 0.72)" : "var(--dsh-um-tick)",
-								opacity: index === 0 || index === count - 1 ? 0 : .75
-							}
-						}, option.key);
-					})]
-				}), /* @__PURE__ */ jsx("span", {
-					className: `pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 border border-solid shadow-xs ${thumbRadiusClass}`,
-					style: thumbStyle
-				})]
-			}),
-			config.ticks !== "off" && count > 1 && /* @__PURE__ */ jsx("div", {
-				className: "flex items-center justify-between gap-1 text-[10px] leading-3.5",
-				children: options.map((option, index) => {
-					return /* @__PURE__ */ jsx("button", {
-						type: "button",
-						tabIndex: -1,
-						disabled,
-						className: `min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-[10px] leading-3.5 outline-none transition-colors disabled:cursor-default ${shouldShowTickLabel(config.ticks, index, count, activeIndex) ? "opacity-100" : "pointer-events-none opacity-0"} ${index === activeIndex ? "font-medium text-(--dsw-alias-label-primary)" : "text-(--dsw-alias-label-tertiary) hover:text-(--dsw-alias-label-secondary)"}`,
-						onClick: (event) => {
-							event.stopPropagation();
-							if (!disabled) commitIndex(index);
+					}),
+					options.map((option, index) => /* @__PURE__ */ jsx("span", {
+						className: "dsh-um-dot",
+						"aria-hidden": "true",
+						"data-passed": index <= activeIndex ? "" : void 0,
+						style: { left: sliderPosition(ratioForIndex(index, count)) }
+					}, option.key)),
+					/* @__PURE__ */ jsx("span", {
+						className: "dsh-um-thumb",
+						"aria-hidden": "true",
+						"data-disc": disc ? "" : void 0,
+						style: {
+							left: position,
+							width,
+							height
 						},
-						children: option.label
-					}, option.key);
-				})
-			})
-		]
+						children: disc && /* @__PURE__ */ jsx("svg", {
+							className: "block size-full",
+							viewBox: disc.viewBox,
+							children: /* @__PURE__ */ jsx("circle", {
+								cx: disc.center,
+								cy: disc.center,
+								r: disc.radius,
+								fill: "var(--um-thumb)",
+								stroke: "var(--um-ring)",
+								strokeWidth: disc.stroke
+							})
+						})
+					})
+				]
+			}), showTicks && /* @__PURE__ */ jsx("div", {
+				className: "relative mt-0.5 h-4 text-[11px] leading-4 text-(--dsw-alias-label-caption)",
+				children: tickMode === "ends" ? ["Faster", "Smarter"].map((text, index) => /* @__PURE__ */ jsx("span", {
+					"aria-hidden": "true",
+					className: "dsh-um-tick pointer-events-none truncate",
+					style: { left: sliderPosition(index) },
+					children: text
+				}, text)) : options.map((option, index) => /* @__PURE__ */ jsx("button", {
+					type: "button",
+					tabIndex: -1,
+					disabled,
+					className: "dsh-um-tick cursor-pointer truncate border-0 bg-transparent p-0 disabled:cursor-default",
+					"data-active": index === activeIndex ? "" : void 0,
+					style: { left: sliderPosition(ratioForIndex(index, count)) },
+					onClick: (event) => {
+						event.stopPropagation();
+						commitIndex(index);
+					},
+					children: option.label
+				}, option.key))
+			})]
+		})]
 	});
 }
 //#endregion
@@ -589,9 +748,9 @@ function MultiplierChip({ multiplier }) {
 	});
 }
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
-function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
+function VariantRowContent({ modelName, displayName, label, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
 	const hasVariant = parsed.variantText !== void 0;
-	const labelText = hasVariant && parsed.groupName !== "" ? parsed.groupName : fallbackText ?? displayName ?? modelName;
+	const labelText = label ?? (hasVariant && parsed.groupName !== "" ? parsed.groupName : fallbackText ?? displayName ?? modelName);
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
@@ -840,7 +999,6 @@ const LOCALE_DICTS = {
 		emptyEfforts: "当前模型未提供推理等级。",
 		retry: "重新加载",
 		groupFailed: "{name} 加载失败：{message}",
-		settingsTitle: "统一模型选择器",
 		settingsDescription: "配置主对话模型选择器接管以及思考强度滑条的外观、拖动与动效。",
 		settingsTakeover: "接管主对话模型选择器",
 		settingsTakeoverHelp: "开启后使用统一模型选择器替换主对话输入栏的默认模型按钮（默认关闭）。",
@@ -868,10 +1026,20 @@ const LOCALE_DICTS = {
 		settingsEffectAuto: "跟随外观",
 		settingsEffectNone: "关闭",
 		settingsEffectFlow: "流光场",
+		settingsEffectDust: "密度粒子",
+		settingsEffectDustCompactHelp: "紧凑模式下，密度粒子会改为扫光效果。",
 		settingsEffectGradient: "渐变",
+		settingsEffectGradientReverse: "反向播放渐变",
 		settingsEffectMaxOnly: "仅最高档启用动效",
-		settingsEffectTrail: "启用滑动尾迹",
+		settingsEffectTrail: "粒子尾迹",
+		settingsEffectTrailLength: "尾迹长度",
+		settingsTrailShort: "短",
+		settingsTrailMedium: "中",
+		settingsTrailLong: "长",
 		settingsEffectSpeed: "动效速度",
+		settingsSpeedSlow: "慢",
+		settingsSpeedNormal: "正常",
+		settingsSpeedFast: "快",
 		settingsPreview: "实时预览",
 		settingsReset: "恢复默认"
 	},
@@ -907,7 +1075,6 @@ const LOCALE_DICTS = {
 		emptyEfforts: "This model provides no reasoning effort levels.",
 		retry: "Reload",
 		groupFailed: "{name} failed to load: {message}",
-		settingsTitle: "Unified model selector",
 		settingsDescription: "Configure composer model selector takeover and reasoning effort slider appearance, feel, and effects.",
 		settingsTakeover: "Take over composer model selector",
 		settingsTakeoverHelp: "Replace the built-in conversation input model picker with the unified model selector (off by default).",
@@ -935,10 +1102,20 @@ const LOCALE_DICTS = {
 		settingsEffectAuto: "Follow style",
 		settingsEffectNone: "Off",
 		settingsEffectFlow: "Flow field",
+		settingsEffectDust: "Density particles",
+		settingsEffectDustCompactHelp: "Compact mode uses a light sweep instead of particles.",
 		settingsEffectGradient: "Gradient",
+		settingsEffectGradientReverse: "Reverse gradient direction",
 		settingsEffectMaxOnly: "Only at highest effort",
-		settingsEffectTrail: "Enable motion trail",
+		settingsEffectTrail: "Particle trails",
+		settingsEffectTrailLength: "Trail length",
+		settingsTrailShort: "Short",
+		settingsTrailMedium: "Medium",
+		settingsTrailLong: "Long",
 		settingsEffectSpeed: "Effect speed",
+		settingsSpeedSlow: "Slow",
+		settingsSpeedNormal: "Normal",
+		settingsSpeedFast: "Fast",
 		settingsPreview: "Live preview",
 		settingsReset: "Reset defaults"
 	}
@@ -1084,6 +1261,10 @@ function resolveEffortLabel(effort, locale) {
 }
 //#endregion
 //#region src/utils/model-label.ts
+function providerRowLabel(variant, displayName, variantCount) {
+	if (variantCount === 1) return displayName;
+	return variant.parsed.groupName || displayName;
+}
 const VARIANT_SEPARATOR = " @ ";
 const TAG_HUES = [
 	350,
@@ -1255,13 +1436,19 @@ function mergeCatalogModels(providers, options = {}) {
 	const resolveMergeKey = options.resolveMergeKey;
 	const buckets = /* @__PURE__ */ new Map();
 	for (const provider of providers) for (const model of provider.models) {
-		const parsed = parseModelLabel(model.name, labelRecognizers, {
+		const label = parseModelLabel(model.name, labelRecognizers, {
 			providerName: provider.name,
 			...model.description === void 0 ? {} : { description: model.description }
 		});
+		const billing = model.billingGroup;
+		const parsed = billing === void 0 ? label : {
+			baseName: label.baseName,
+			variantText: billing.group,
+			...parseVariantTags(billing.group)
+		};
 		const badgeText = model.badge === void 0 ? void 0 : resolveBadge(model.badge.text);
-		const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers);
-		const fromBadge = fromDescription === void 0 ? parseMultiplierFromText(badgeText, multiplierRecognizers) : void 0;
+		const fromDescription = parseMultiplierFromText(billing === void 0 ? model.description : billing.ratio, multiplierRecognizers);
+		const fromBadge = billing === void 0 && fromDescription === void 0 ? parseMultiplierFromText(badgeText, multiplierRecognizers) : void 0;
 		const multiplier = fromDescription ?? fromBadge;
 		const entry = {
 			provider,
@@ -1458,7 +1645,7 @@ function bareIdKey(normalized) {
 	return colon >= 0 ? afterSlash.slice(0, colon) : afterSlash;
 }
 function compactKey(value) {
-	return value.replace(/[-._\s]/gu, "");
+	return value.replace(/(?<=\d)[-._\s]+(?=\d)/gu, ":").replace(/[-._\s]/gu, "");
 }
 function cleanDisplayName(rawName) {
 	let cleaned = rawName.trim();
@@ -1533,13 +1720,13 @@ function getCompactIndex(table) {
 	const index = /* @__PURE__ */ new Map();
 	for (const [key, entry] of Object.entries(table)) {
 		if (key.includes("/")) continue;
-		const compacted = compactKey(key);
-		if (compacted !== "" && !index.has(compacted)) index.set(compacted, entry);
-	}
-	for (const [key, entry] of Object.entries(table)) {
-		if (key.includes("/")) continue;
-		const compactedName = compactKey(normalizeIdKey(entry.name));
-		if (compactedName !== "" && !index.has(compactedName)) index.set(compactedName, entry);
+		for (const alias of [key, normalizeIdKey(entry.name)]) {
+			const compacted = compactKey(alias);
+			const existing = index.get(compacted);
+			if (compacted === "" || existing === null) continue;
+			if (existing === void 0) index.set(compacted, entry);
+			else if (canonicalModelMergeKey(existing.group, existing.name) !== canonicalModelMergeKey(entry.group, entry.name)) index.set(compacted, null);
+		}
 	}
 	compactCache.set(table, index);
 	return index;
@@ -1560,12 +1747,12 @@ function lookupModelMetadata(table, candidates) {
 		const bare = bareIdKey(normalized);
 		if (bare !== "" && table[bare] !== void 0) return table[bare];
 		const compacted = compact.get(compactKey(bare));
-		if (compacted !== void 0) return compacted;
+		if (compacted != null) return compacted;
 		const undated = stripDateSuffix(bare);
 		if (undated !== bare && undated !== "") {
 			if (table[undated] !== void 0) return table[undated];
 			const undatedCompact = compact.get(compactKey(undated));
-			if (undatedCompact !== void 0) return undatedCompact;
+			if (undatedCompact != null) return undatedCompact;
 		}
 	}
 }
@@ -1634,9 +1821,12 @@ function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId })
 		source: "raw"
 	};
 }
+function normalizeModelSpelling(displayName) {
+	return displayName.replace(/[-._\s]+/gu, " ").trim().toLowerCase();
+}
 /** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
 function canonicalModelMergeKey(group, displayName) {
-	const normalizedName = displayName.replace(/[-._\s]+/gu, " ").trim().toLowerCase();
+	const normalizedName = normalizeModelSpelling(displayName);
 	if (normalizedName === "") return "";
 	return `${group.trim().toLowerCase()}\0${normalizedName}`;
 }
@@ -1721,21 +1911,132 @@ function rankByName(items, rawQuery) {
 	return ranked.map((match) => match.item);
 }
 //#endregion
+//#region src/utils/selector-models.ts
+function catalogBase(model, byId, metadata) {
+	if (lookupModelMetadata(metadata, [model.id])) return model;
+	const { groupName } = parseVariantTags(model.id);
+	const untagged = byId.get(groupName);
+	if (untagged && groupName !== model.id && model.billingGroup) return untagged;
+	const separator = model.id.lastIndexOf("-");
+	if (separator <= 0 || model.reasoning) return model;
+	const parent = byId.get(model.id.slice(0, separator));
+	const suffix = model.id.slice(separator + 1);
+	if (parent?.reasoning?.efforts.some((effort) => effort.id === suffix)) return parent;
+	return model;
+}
+function splitChannel(label, normalizedId, metadata) {
+	const parts = label.split(/(\s+[·•]\s+)/u);
+	if (parts.length === 1) return {
+		name: label,
+		suffix: ""
+	};
+	const words = parts.filter((_, index) => index % 2 === 0);
+	while (words.length) {
+		const candidate = words.join(" ");
+		if (` ${normalizedId}`.endsWith(` ${normalizeModelSpelling(candidate)}`) || words.length > 1 && lookupModelMetadata(metadata, [candidate])) return {
+			name: candidate,
+			suffix: parts.slice(words.length * 2 - 1).join("")
+		};
+		words.pop();
+	}
+	return {
+		name: label,
+		suffix: ""
+	};
+}
+function resolveCatalogDisplay(providerId, id, label, metadata, customLabel, sharedId = false) {
+	const bare = id.slice(id.lastIndexOf("/") + 1);
+	const normalizedId = normalizeModelSpelling(bare);
+	const { name, suffix } = customLabel ? {
+		name: label,
+		suffix: ""
+	} : splitChannel(label, normalizedId, metadata);
+	const normalizedName = normalizeModelSpelling(name);
+	const idMoreSpecific = !customLabel && normalizedName !== "" && ` ${normalizedId}`.includes(` ${normalizedName} `);
+	const nameMoreSpecific = normalizedName.startsWith(`${normalizedId} `);
+	const alias = !customLabel && !nameMoreSpecific && !idMoreSpecific && !` ${normalizedId}`.endsWith(` ${normalizedName}`) && (sharedId || inferModelGroupFromId(bare) !== void 0 || lookupModelMetadata(metadata, [id]) !== void 0);
+	const useId = idMoreSpecific || alias;
+	const resolved = resolveModelDisplay({
+		metadata,
+		candidateIds: nameMoreSpecific ? [name, name.replace(/\s+/gu, "-")] : [
+			useId ? void 0 : name,
+			id,
+			`${providerId}/${id}`
+		],
+		fallbackId: useId ? bare : name
+	});
+	if (alias && label.trim() !== "") return {
+		...resolved,
+		providerLabel: label
+	};
+	const providerLabel = resolved.displayName.endsWith(suffix) ? resolved.displayName : resolved.displayName + suffix;
+	return {
+		...resolved,
+		providerLabel
+	};
+}
+function mergeSelectorModels(providers, metadata, options = {}) {
+	const catalogs = /* @__PURE__ */ new Map();
+	const seenIds = /* @__PURE__ */ new Set();
+	const sharedIds = /* @__PURE__ */ new Set();
+	const snapshots = /* @__PURE__ */ new Map();
+	const displays = /* @__PURE__ */ new Map();
+	for (const provider of providers) {
+		const byId = /* @__PURE__ */ new Map();
+		catalogs.set(provider, byId);
+		for (const model of provider.models) {
+			if (!byId.has(model.id) && seenIds.has(model.id)) sharedIds.add(model.id);
+			seenIds.add(model.id);
+			byId.set(model.id, model);
+			const suffix = model.billingGroup?.group.match(/\s(\d{4})$/u)?.[1];
+			if (!suffix || options.labelRecognizers) continue;
+			const { group, displayName } = resolveModelDisplay({
+				metadata,
+				candidateIds: [model.id],
+				fallbackId: model.id
+			});
+			snapshots.set(canonicalModelMergeKey(group, `${displayName} ${suffix}`), displayName);
+		}
+	}
+	return mergeCatalogModels(providers, {
+		...options,
+		resolveMergeKey: ({ provider, model, parsed }) => {
+			const base = options.labelRecognizers ? model : catalogBase(model, catalogs.get(provider), metadata);
+			const label = base === model ? parsed.baseName : parseModelLabel(base.name, options.labelRecognizers, {
+				providerName: provider.name,
+				...base.description === void 0 ? {} : { description: base.description }
+			}).baseName;
+			const resolved = resolveCatalogDisplay(provider.id, base.id, label, metadata, options.labelRecognizers !== void 0, sharedIds.has(base.id));
+			const displayName = resolved.displayName.replace(/\s+\(latest\)$/iu, "");
+			const familyName = snapshots.get(canonicalModelMergeKey(resolved.group, displayName)) ?? displayName;
+			const key = canonicalModelMergeKey(resolved.group, familyName) || `${provider.id}\0${model.id}`;
+			if (!displays.has(key) || resolved.source === "pi-ai") displays.set(key, {
+				displayName: familyName,
+				group: resolved.group
+			});
+			return key;
+		}
+	}).map((model) => ({
+		...model,
+		...displays.get(model.key)
+	}));
+}
+//#endregion
 //#region src/client/components/model-select.tsx
 function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
 	const preferences = useUnifiedModelPreferences();
-	const sliderConfig = useMemo(() => {
-		if (reasoningSlider === false) return resolveSliderConfig(false, preferences.slider);
-		if (reasoningSlider === true) return resolveSliderConfig({ enabled: true }, preferences.slider);
-		return resolveSliderConfig(reasoningSlider, preferences.slider);
-	}, [reasoningSlider, preferences.slider]);
+	const sliderConfig = useMemo(() => resolveModelSliderConfig(useDefaultModel, reasoningSlider, preferences.slider), [
+		useDefaultModel,
+		reasoningSlider,
+		preferences.slider
+	]);
 	const needsHostCatalog = catalogProp === void 0;
 	const host = useHostModelState(needsHostCatalog, useDefaultModel);
 	const hostMetadata = useHostModelMetadata(metadataProp === void 0);
@@ -1767,20 +2068,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		...group,
 		displayName: group.id === "deepseek-account" ? accountProviderName : group.name
 	})), [catalog.groups, accountProviderName]);
-	const mergedModels = useMemo(() => mergeCatalogModels(groups, {
+	const mergedModels = useMemo(() => mergeSelectorModels(groups, metadata, {
 		resolveBadgeText: (text) => resolveBadgeText(text, isZh),
-		resolveMergeKey: ({ provider, model, parsed }) => {
-			const resolved = resolveModelDisplay({
-				metadata,
-				candidateIds: [
-					parsed.baseName,
-					model.id,
-					`${provider.id}/${model.id}`
-				],
-				fallbackId: parsed.baseName
-			});
-			return canonicalModelMergeKey(resolved.group, resolved.displayName);
-		},
 		...labelRecognizers === void 0 ? {} : { labelRecognizers },
 		...multiplierRecognizers === void 0 ? {} : { multiplierRecognizers }
 	}), [
@@ -1793,7 +2082,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	const currentMatch = useMemo(() => {
 		if (current === null) return void 0;
 		for (const modelGroup of mergedModels) {
-			const variant = modelGroup.variants.find((item) => item.provider.id === current.provider && item.model.id === current.model);
+			const variant = modelGroup.variants.find((item) => item.provider.id === current.provider && item.model.id === current.model && (current.group === void 0 || item.model.billingGroup?.group === current.group));
 			if (variant !== void 0) return {
 				modelGroup,
 				variant
@@ -1806,26 +2095,15 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		const resolvedItems = mergedModels.map((modelGroup) => {
 			const variantBaseNames = Array.from(new Set(modelGroup.variants.map((variant) => variant.parsed.baseName).filter(Boolean)));
 			const variantModelIds = Array.from(new Set(modelGroup.variants.map((variant) => variant.model.id).filter(Boolean)));
-			const preferredFallback = variantBaseNames.find((name) => /\d\.\d/u.test(name)) ?? modelGroup.name;
-			const candidateIds = [
-				...variantBaseNames,
-				...variantModelIds,
-				...modelGroup.variants.map((variant) => `${variant.provider.id}/${variant.model.id}`)
-			];
-			const resolved = resolveModelDisplay({
-				metadata,
-				candidateIds,
-				fallbackId: preferredFallback
-			});
 			const searchAliases = Array.from(/* @__PURE__ */ new Set([
-				resolved.displayName,
+				modelGroup.displayName,
 				...variantBaseNames,
 				...variantModelIds
 			]));
 			return {
 				modelGroup,
-				displayName: resolved.displayName,
-				group: resolved.group,
+				displayName: modelGroup.displayName,
+				group: modelGroup.group,
 				searchName: searchAliases.join(" ")
 			};
 		});
@@ -1845,7 +2123,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 				name: item.searchName
 			};
 		});
-	}, [mergedModels, metadata]);
+	}, [mergedModels]);
 	const showSearch = mergedModels.length > 4;
 	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query.trim() : ""), [
 		decoratedModels,
@@ -2045,7 +2323,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		});
 	};
 	const choose = (selection) => {
-		if (current !== null && current.provider === selection.provider && current.model === selection.model) {
+		if (current !== null && current.provider === selection.provider && current.model === selection.model && current.group === selection.group) {
 			closeAfterSelection();
 			return;
 		}
@@ -2141,22 +2419,14 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		close();
 	};
 	const currentDisplay = useMemo(() => {
-		if (currentVariant !== void 0) return resolveModelDisplay({
-			metadata,
-			candidateIds: [
-				currentVariant.parsed.baseName,
-				currentVariant.model.id,
-				`${currentVariant.provider.id}/${currentVariant.model.id}`
-			],
-			fallbackId: currentVariant.parsed.baseName
-		});
+		if (currentMatch !== void 0) return currentMatch.modelGroup;
 		if (current !== null) return resolveModelDisplay({
 			metadata,
 			candidateIds: [current.model, `${current.provider}/${current.model}`],
 			fallbackId: current.model
 		});
 	}, [
-		currentVariant,
+		currentMatch,
 		current,
 		metadata
 	]);
@@ -2347,13 +2617,13 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 					reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
 						label: t("menuEffort"),
 						options: effortChoices,
-						value: effectiveEffort,
+						value: pending !== null && pending.provider === current?.provider && pending.model === current.model ? pending.reasoningEffort ?? reasoning.defaultEffort : effectiveEffort,
 						disabled: busy,
 						config: sliderConfig,
 						onCommit: (effort) => {
 							chooseEffort(effort, sliderConfig.closeOnCommit);
 						}
-					}),
+					}, currentModelKey),
 					reasoning !== void 0 && !sliderConfig.enabled && /* @__PURE__ */ jsxs("button", {
 						ref: itemRef(),
 						type: "button",
@@ -2499,99 +2769,108 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 						children: t(mergedModels.length === 0 ? "emptyModels" : "searchEmpty")
 					})
 				] }),
-				pane === "provider" && /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx("div", {
-					ref: providerGroupsRef,
-					id: `${id}-providers`,
-					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
-					role: "menu",
-					"aria-label": activeModelGroup?.name ?? t("menuGroup"),
-					hidden: activeModelGroup === void 0 || activeModelGroup.providers.length === 0,
-					children: activeModelGroup?.providers.map(({ provider, variants }) => {
-						const prepared = variants.map((variant) => {
-							const extraBadge = variant.model.badge !== void 0 && !variant.multiplierFromBadge ? {
-								text: resolveBadgeText(variant.model.badge.text, isZh),
-								tone: variant.model.badge.tone
-							} : void 0;
-							const variantDisplay = resolveModelDisplay({
-								metadata,
-								candidateIds: [
-									variant.parsed.baseName,
-									variant.model.id,
-									`${provider.id}/${variant.model.id}`
-								],
-								fallbackId: variant.parsed.baseName
-							});
-							const rowLabel = variant.parsed.variantText !== void 0 ? variant.parsed.groupName : variantDisplay.displayName;
-							return {
-								variant,
-								extraBadge,
-								variantDisplay,
-								signature: [
-									variant.parsed.tags.map((tag) => tag.text).join(","),
+				pane === "provider" && /* @__PURE__ */ jsxs(Fragment, { children: [
+					error !== null && /* @__PURE__ */ jsxs("div", {
+						role: "alert",
+						className: "flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)",
+						children: [/* @__PURE__ */ jsx("span", { children: error }), /* @__PURE__ */ jsx(Button, {
+							variant: "outline",
+							onClick: onReload,
+							children: t("retry")
+						})]
+					}),
+					/* @__PURE__ */ jsx("div", {
+						ref: providerGroupsRef,
+						id: `${id}-providers`,
+						className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
+						role: "menu",
+						"aria-label": activeModelGroup?.name ?? t("menuGroup"),
+						hidden: activeModelGroup === void 0 || activeModelGroup.providers.length === 0,
+						children: activeModelGroup?.providers.map(({ provider, variants }) => {
+							const prepared = variants.map((variant) => {
+								const extraBadge = variant.model.badge !== void 0 && !variant.multiplierFromBadge ? {
+									text: resolveBadgeText(variant.model.badge.text, isZh),
+									tone: variant.model.badge.tone
+								} : void 0;
+								const rowLabel = providerRowLabel(variant, resolveCatalogDisplay(provider.id, variant.model.id, variant.parsed.baseName, metadata, labelRecognizers !== void 0).providerLabel, variants.length);
+								return {
+									variant,
+									extraBadge,
 									rowLabel,
-									variant.multiplier?.label ?? "",
-									extraBadge?.text ?? ""
-								].join("\0").toLowerCase()
-							};
-						});
-						const signatureCounts = /* @__PURE__ */ new Map();
-						const signatureBaseCounts = /* @__PURE__ */ new Map();
-						for (const entry of prepared) {
-							signatureCounts.set(entry.signature, (signatureCounts.get(entry.signature) ?? 0) + 1);
-							const baseKey = `${entry.signature}\0${entry.variant.parsed.baseName.toLowerCase()}`;
-							signatureBaseCounts.set(baseKey, (signatureBaseCounts.get(baseKey) ?? 0) + 1);
-						}
-						return /* @__PURE__ */ jsx(MenuGroup, {
-							label: provider.displayName,
-							children: prepared.map(({ variant, extraBadge, variantDisplay, signature }) => {
-								const selected = current?.provider === provider.id && current.model === variant.model.id;
-								const rowPending = pending?.provider === provider.id && pending.model === variant.model.id;
-								const duplicateRow = (signatureCounts.get(signature) ?? 0) > 1;
-								const baseKey = `${signature}\0${variant.parsed.baseName.toLowerCase()}`;
-								const duplicateBase = (signatureBaseCounts.get(baseKey) ?? 0) > 1;
-								const rowDisambiguator = duplicateRow ? !duplicateBase && variant.parsed.baseName !== "" ? variant.parsed.baseName : variant.model.id : void 0;
-								return /* @__PURE__ */ jsxs("button", {
-									ref: itemRef(),
-									type: "button",
-									role: "menuitemradio",
-									"aria-checked": selected,
-									className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
-									title: variant.model.name,
-									disabled: busy,
-									onClick: () => {
-										choose({
-											provider: provider.id,
-											model: variant.model.id,
-											...variant.model.reasoning?.defaultEffort === void 0 ? {} : { reasoningEffort: variant.model.reasoning.defaultEffort }
-										});
-									},
-									children: [/* @__PURE__ */ jsxs("span", {
-										className: "flex min-w-0 flex-1 flex-col overflow-hidden",
-										children: [/* @__PURE__ */ jsx(VariantRowContent, {
-											modelName: variant.model.name,
-											displayName: variantDisplay.displayName,
-											parsed: variant.parsed,
-											multiplier: variant.multiplier,
-											badge: extraBadge,
-											showLabels: true,
-											showRatio
-										}), rowDisambiguator !== void 0 && /* @__PURE__ */ jsx("span", {
-											className: "truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)",
-											children: rowDisambiguator
+									signature: [
+										variant.parsed.tags.map((tag) => tag.text).join(","),
+										rowLabel,
+										variant.multiplier?.label ?? "",
+										extraBadge?.text ?? ""
+									].join("\0").toLowerCase()
+								};
+							});
+							const signatureCounts = /* @__PURE__ */ new Map();
+							const signatureBaseCounts = /* @__PURE__ */ new Map();
+							for (const entry of prepared) {
+								signatureCounts.set(entry.signature, (signatureCounts.get(entry.signature) ?? 0) + 1);
+								const baseKey = `${entry.signature}\0${entry.variant.parsed.baseName.toLowerCase()}`;
+								signatureBaseCounts.set(baseKey, (signatureBaseCounts.get(baseKey) ?? 0) + 1);
+							}
+							return /* @__PURE__ */ jsx(MenuGroup, {
+								label: provider.displayName,
+								children: prepared.map(({ variant, extraBadge, rowLabel, signature }) => {
+									const group = variant.model.billingGroup?.group;
+									const selected = currentVariant === variant;
+									const rowPending = pending?.provider === provider.id && pending.model === variant.model.id && pending.group === group;
+									const duplicateRow = (signatureCounts.get(signature) ?? 0) > 1;
+									const baseKey = `${signature}\0${variant.parsed.baseName.toLowerCase()}`;
+									const duplicateBase = (signatureBaseCounts.get(baseKey) ?? 0) > 1;
+									const rowDisambiguator = duplicateRow ? !duplicateBase && variant.parsed.baseName !== "" ? variant.parsed.baseName : variant.model.id : void 0;
+									return /* @__PURE__ */ jsxs("button", {
+										ref: itemRef(),
+										type: "button",
+										role: "menuitemradio",
+										"aria-checked": selected,
+										className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
+										title: variant.model.name,
+										disabled: busy,
+										onClick: () => {
+											choose({
+												provider: provider.id,
+												model: variant.model.id,
+												...group === void 0 ? {} : { group },
+												...variant.model.reasoning?.defaultEffort === void 0 ? {} : { reasoningEffort: variant.model.reasoning.defaultEffort }
+											});
+										},
+										children: [/* @__PURE__ */ jsxs("span", {
+											className: "flex min-w-0 flex-1 items-center gap-1 overflow-hidden",
+											children: [/* @__PURE__ */ jsx(VariantRowContent, {
+												modelName: variant.model.name,
+												label: rowLabel,
+												parsed: variant.parsed,
+												multiplier: variant.multiplier,
+												badge: extraBadge,
+												showLabels: true,
+												showRatio
+											}), rowDisambiguator !== void 0 && /* @__PURE__ */ jsx("span", {
+												className: "truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)",
+												children: rowDisambiguator
+											})]
+										}), /* @__PURE__ */ jsx("span", {
+											className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+											children: rowPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
 										})]
-									}), /* @__PURE__ */ jsx("span", {
-										className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
-										children: rowPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
-									})]
-								}, `${provider.id}:${variant.model.id}`);
-							})
-						}, provider.id);
+									}, JSON.stringify([
+										provider.id,
+										variant.model.id,
+										group
+									]));
+								})
+							}, provider.id);
+						})
+					}),
+					!loading && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
+						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+						role: "status",
+						children: t("emptyProviders")
 					})
-				}), !loading && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
-					className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
-					role: "status",
-					children: t("emptyProviders")
-				})] }),
+				] }),
 				pane === "effort" && /* @__PURE__ */ jsx("div", {
 					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
 					children: effortChoices.length === 0 ? /* @__PURE__ */ jsx("div", {

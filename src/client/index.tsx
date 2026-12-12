@@ -5,7 +5,6 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -49,23 +48,12 @@ interface ModelDirectoriesLike {
 function UnifiedModelPluginConfigView({ view }: PluginConfigViewProps): ReactNode {
   if (view === 'summary')
     return translate(detectLocale('auto'), 'settingsDescription')
-  return <UnifiedModelSettingsSection embedded />
+  return <UnifiedModelSettingsSection />
 }
 
 export const inject = ['slots'] as const
 
 export function apply(ctx: Context): void {
-  ctx.slots.inject('settings.section', () =>
-    ctx.slots.register(
-      {
-        name: 'settings.section',
-        id: 'unified-model',
-        order: 55,
-        label: () => translate(detectLocale('auto'), 'settingsSectionLabel'),
-      },
-      UnifiedModelSettingsSection,
-    ))
-
   ctx.slots.inject('plugins.bundle.config', () =>
     ctx.slots.register(
       {

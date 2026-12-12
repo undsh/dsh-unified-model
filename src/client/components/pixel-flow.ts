@@ -1,7 +1,7 @@
 export interface PixelFlowOptions {
   readonly cell?: number
   readonly color?: () => readonly [number, number, number] | null
-  readonly span?: () => number
+  readonly track: HTMLElement
   readonly power?: () => number
   readonly speed?: () => number
   readonly reduced?: () => boolean
@@ -31,10 +31,10 @@ const BAYER_4X4 = [
   13,
   5,
 ].map(value => value / 16 - 0.5)
-const ALPHA_STEPS = [0, 0.14, 0.34, 0.64, 0.92] as const
+const ALPHA_STEPS = [0, 0.12, 0.3, 0.62, 0.92] as const
 const ALPHA_LEVELS = ALPHA_STEPS.length - 1
-const SCALE_X = 24
-const SCALE_Y = 8.5
+const SCALE_X = 26
+const SCALE_Y = 9
 const WARP_AMOUNT = 0.55
 const FBM_OCTAVES = 4
 const CONTRAST = 1.15
@@ -88,8 +88,8 @@ export function readCssRgb(node: Element, varNames: readonly string[]): readonly
 }
 
 function hash2d(x: number, y: number, seed: number): number {
-  let h = (x * 374_761_393 + y * 668_265_263 + seed * 1_274_126_177) | 0
-  h = Math.imul(h ^ (h >>> 13), 1_274_126_177)
+  let h = x * 374_761_393 + y * 668_265_263 + seed * 1_274_126_177
+  h = (h ^ (h >>> 13)) * 1_274_126_177
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_295
 }
 
@@ -124,7 +124,7 @@ function fbm(x: number, y: number, octaves: number, seed: number): number {
 /** Mount a Canvas 2D domain-warped fBm Bayer-dithered pixel flow field onto `canvas`. */
 export function createPixelFlow(
   canvas: HTMLCanvasElement,
-  options: PixelFlowOptions = {},
+  options: PixelFlowOptions,
 ): PixelFlowController | null {
   const ctx = typeof canvas.getContext === 'function'
     ? canvas.getContext('2d', { alpha: true })
@@ -147,14 +147,6 @@ export function createPixelFlow(
     const next = options.color?.()
     if (next !== null && next !== undefined)
       rgb = next
-  }
-
-  const measureWidth = (): number => {
-    const spanWidth = options.span?.()
-    if (spanWidth !== undefined && spanWidth > 0)
-      return spanWidth
-    const host = canvas.parentElement
-    return host ? host.getBoundingClientRect().width : canvas.clientWidth || 1
   }
 
   const paint = (): void => {
@@ -190,7 +182,7 @@ export function createPixelFlow(
   const resize = (): void => {
     if (disposed)
       return
-    const cssWidth = Math.max(cell, measureWidth())
+    const cssWidth = Math.max(cell, options.track.getBoundingClientRect().width)
     const host = canvas.parentElement
     const cssHeight = host ? host.getBoundingClientRect().height : canvas.clientHeight
     const nextWidth = Math.max(1, Math.ceil(cssWidth / cell))
@@ -236,11 +228,10 @@ export function createPixelFlow(
     rafId = requestAnimationFrame(loop)
   }
 
-  const observeTarget = canvas.parentElement ?? canvas
   const observer = typeof ResizeObserver === 'function'
-    ? new ResizeObserver(() => { resize() })
+    ? new ResizeObserver(resize)
     : null
-  observer?.observe(observeTarget)
+  observer?.observe(options.track)
 
   return {
     resize,

@@ -7,18 +7,19 @@ export type ReasoningSliderEffect
   = | 'auto'
     | 'none'
     | 'flow'
+    | 'dust'
     | 'gradient'
 export type ReasoningSliderTrailLength = 'short' | 'medium' | 'long'
 
 /** Fine-grained visual and motion options for the reasoning effort slider effect. */
 export interface ReasoningSliderEffectOptions {
-  /** Only play track animations when the highest effort level is selected. Defaults to `true`. */
+  /** 仅在最高档显示动效，默认关闭。 */
   readonly maxOnly?: boolean
   /** Animation playback speed multiplier (`0.25` to `3`). Defaults to `1`. */
   readonly speed?: number
-  /** Enable smooth transition trail when moving between effort stops. Defaults to `true`. */
+  /** 密度粒子拖尾，默认开启。 */
   readonly trail?: boolean
-  /** Transition trail duration preset (`'short' | 'medium' | 'long'`). Defaults to `'medium'`. */
+  /** 粒子尾迹长度，默认短。 */
   readonly trailLength?: ReasoningSliderTrailLength
   /** Custom CSS color stops used when `effect` is `'gradient'`. */
   readonly gradientColors?: readonly string[]
@@ -34,13 +35,13 @@ export interface ReasoningSliderConfig {
   readonly variant?: ReasoningSliderVariant
   /** Pointer dragging feel (`'step'` snaps to stops, `'smooth'` follows pointer). Defaults to `'step'`. */
   readonly dragMode?: ReasoningSliderDragMode
-  /** Slider thumb geometry (`'circle' | 'rounded'`). Defaults to `'circle'`. */
+  /** 胶囊默认圆形，紧凑默认圆角方，块面固定圆角方。 */
   readonly thumbShape?: ReasoningSliderThumbShape
   /** Slider thumb size preset (`'standard' | 'large'`). Defaults to `'standard'`. */
   readonly thumbSize?: ReasoningSliderThumbSize
   /** Tick label visibility (`'auto' | 'always' | 'ends' | 'off'` or boolean). Defaults to `'auto'`. */
   readonly ticks?: boolean | ReasoningSliderTicksMode
-  /** Track animation effect (`'auto' | 'none' | 'flow' | 'gradient'`). Defaults to `'auto'`. */
+  /** 轨道动效，默认跟随外观。 */
   readonly effect?: ReasoningSliderEffect
   /** Additional effect parameters (`maxOnly`, `speed`, `trail`, `gradientColors`). */
   readonly effectOptions?: ReasoningSliderEffectOptions
@@ -72,29 +73,28 @@ export interface ResolvedReasoningSliderConfig {
   readonly keyboardDebounceMs: number
 }
 
-export const DEFAULT_GRADIENT_COLORS: readonly string[] = ['#4c6ef5', '#9775fa', '#f06595']
+export const DEFAULT_GRADIENT_COLORS: readonly string[] = ['var(--um-fill)', 'var(--um-accent)', 'var(--um-particle)']
 
 const VARIANTS: readonly ReasoningSliderVariant[] = ['compact', 'block', 'pill']
 const DRAG_MODES: readonly ReasoningSliderDragMode[] = ['step', 'smooth']
 const THUMB_SHAPES: readonly ReasoningSliderThumbShape[] = ['rounded', 'circle']
 const THUMB_SIZES: readonly ReasoningSliderThumbSize[] = ['standard', 'large']
 const TICKS_MODES: readonly ReasoningSliderTicksMode[] = ['auto', 'always', 'ends', 'off']
-const EFFECTS: readonly ReasoningSliderEffect[] = ['auto', 'none', 'flow', 'gradient']
+const EFFECTS: readonly ReasoningSliderEffect[] = ['auto', 'none', 'flow', 'dust', 'gradient']
 const TRAIL_LENGTHS: readonly ReasoningSliderTrailLength[] = ['short', 'medium', 'long']
 
 export const DEFAULT_SLIDER_CONFIG: ReasoningSliderConfig = {
   enabled: false,
   variant: 'compact',
   dragMode: 'step',
-  thumbShape: 'circle',
   thumbSize: 'standard',
   ticks: 'auto',
   effect: 'auto',
   effectOptions: {
-    maxOnly: true,
+    maxOnly: false,
     speed: 1,
     trail: true,
-    trailLength: 'medium',
+    trailLength: 'short',
     gradientColors: [],
     gradientReverse: false,
   },
@@ -141,13 +141,15 @@ export function resolveSliderConfig(
 
   const variant = pickOne(overrides.variant ?? base.variant, VARIANTS, 'compact')
   const dragMode = pickOne(overrides.dragMode ?? base.dragMode, DRAG_MODES, 'step')
-  const thumbShape = pickOne(overrides.thumbShape ?? base.thumbShape, THUMB_SHAPES, 'circle')
+  const thumbShape = variant === 'block'
+    ? 'rounded'
+    : pickOne(overrides.thumbShape ?? base.thumbShape, THUMB_SHAPES, variant === 'pill' ? 'circle' : 'rounded')
   const thumbSize = pickOne(overrides.thumbSize ?? base.thumbSize, THUMB_SIZES, 'standard')
   const baseTicks = normalizeTicks(base.ticks, 'auto')
   const ticks = normalizeTicks(overrides.ticks, baseTicks)
   const rawEffect = pickOne(overrides.effect ?? base.effect, EFFECTS, 'auto')
   const effect: Exclude<ReasoningSliderEffect, 'auto'> = rawEffect === 'auto'
-    ? (variant === 'pill' ? 'flow' : 'none')
+    ? (variant === 'pill' ? 'dust' : 'none')
     : rawEffect
 
   const baseFx = base.effectOptions ?? {}
@@ -172,16 +174,27 @@ export function resolveSliderConfig(
     effect,
     rawEffect,
     effectOptions: {
-      maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? true,
+      maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? false,
       speed: clampSpeed(overrideFx.speed ?? baseFx.speed ?? 1),
       trail: overrideFx.trail ?? baseFx.trail ?? true,
-      trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, 'medium'),
+      trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, 'short'),
       gradientColors,
       gradientReverse: overrideFx.gradientReverse ?? baseFx.gradientReverse ?? false,
     },
     closeOnCommit: overrides.closeOnCommit ?? base.closeOnCommit ?? false,
     keyboardDebounceMs,
   }
+}
+
+export function resolveModelSliderConfig(
+  useDefaultModel: boolean,
+  input: boolean | ReasoningSliderConfig | undefined,
+  preferences: ReasoningSliderConfig,
+): ResolvedReasoningSliderConfig {
+  const base = useDefaultModel && (!preferences.effect || preferences.effect === 'auto')
+    ? { ...preferences, effect: 'flow' as const }
+    : preferences
+  return resolveSliderConfig(input ?? useDefaultModel, base)
 }
 
 /** Convert a discrete effort index into a normalized `[0, 1]` track ratio. */
@@ -200,20 +213,28 @@ export function indexForRatio(ratio: number, count: number): number {
   return Math.round(clamped * (count - 1))
 }
 
-/** Determine whether a tick label should be rendered for the given mode and active index. */
+export function sliderEffectPower(ratio: number, count: number, maxOnly: boolean): number {
+  if (count <= 1)
+    return 0
+  if (!maxOnly)
+    return ratio
+  // 只有平滑拖动进入最高档的吸附区后才渐亮；离散档位在此区间内只有终点。
+  const start = 1 - 0.5 / (count - 1)
+  const t = Math.max(0, Math.min(1, (ratio - start) / (1 - start)))
+  return t * t * (3 - 2 * t)
+}
+
+export function resolveTickMode(mode: ReasoningSliderTicksMode, variant: ReasoningSliderVariant): Exclude<ReasoningSliderTicksMode, 'auto'> {
+  return mode === 'auto' ? (variant === 'block' ? 'ends' : 'always') : mode
+}
+
 export function shouldShowTickLabel(
   mode: ReasoningSliderTicksMode,
   index: number,
   count: number,
-  activeIndex: number,
+  _activeIndex: number,
+  variant: ReasoningSliderVariant = 'compact',
 ): boolean {
-  if (mode === 'off')
-    return false
-  if (mode === 'always')
-    return true
-  if (mode === 'ends')
-    return index === 0 || index === count - 1
-  if (count <= 4)
-    return true
-  return index === 0 || index === count - 1 || index === activeIndex
+  const resolved = resolveTickMode(mode, variant)
+  return resolved === 'always' || (resolved === 'ends' && (index === 0 || index === count - 1))
 }
