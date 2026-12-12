@@ -26,13 +26,13 @@
 
 ## 预览
 
-| 一级菜单与触发器 | 模型列表（家族分组） |
+| 一级菜单与触发器 | 模型搜索与家族分组 |
 | --- | --- |
 | ![一级菜单与触发器](./docs/screenshots/root-menu.png) | ![模型列表](./docs/screenshots/model-list.png) |
 
-| 渠道分组与标签 / 倍率 | 内联思考强度滑块 |
+| 渠道分组与标签 | 紧凑式思考强度滑块（流光场） |
 | --- | --- |
-| ![渠道分组与标签倍率](./docs/screenshots/provider-list.png) | ![内联思考强度滑块](./docs/screenshots/reasoning-slider.png) |
+| ![同一模型的三种渠道选择及其标签](./docs/screenshots/provider-list.png) | ![显示全部推理档位的紧凑式滑块](./docs/screenshots/reasoning-slider.png) |
 
 ## 安装（User）
 

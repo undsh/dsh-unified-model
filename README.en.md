@@ -26,13 +26,13 @@ A universal model-first selector plugin and reusable React component library for
 
 ## Preview
 
-| Root Menu & Trigger | Grouped Model List |
+| Root Menu & Trigger | Model Search & Family Groups |
 | --- | --- |
 | ![Root Menu & Trigger](./docs/screenshots/root-menu.png) | ![Grouped Model List](./docs/screenshots/model-list.png) |
 
-| Provider Groups, Tags & Multipliers | Inline Reasoning Effort Slider |
+| Provider Groups & Tags | Compact Reasoning Slider with Flow Effect |
 | --- | --- |
-| ![Provider Groups, Tags & Multipliers](./docs/screenshots/provider-list.png) | ![Inline Reasoning Effort Slider](./docs/screenshots/reasoning-slider.png) |
+| ![Three tagged routes for the same model](./docs/screenshots/provider-list.png) | ![Compact slider showing all reasoning effort levels](./docs/screenshots/reasoning-slider.png) |
 
 ## Installation (User)
 
