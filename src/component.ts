@@ -30,14 +30,18 @@ export {
   useUnifiedModelPreferences,
 } from '@/client/preferences'
 export type { UnifiedModelPreferences } from '@/client/preferences'
+export { resolveEffortLabel } from '@/utils/effort-label'
+export type { EffortLabelLocale, ReasoningEffortLike } from '@/utils/effort-label'
 export {
   atSeparatorLabelRecognizer,
   bareMultiplierRecognizer,
+  captionLabelRecognizer,
   DEFAULT_LABEL_RECOGNIZERS,
   DEFAULT_MULTIPLIER_RECOGNIZERS,
   keywordMultiplierRecognizer,
   mergeCatalogModels,
   normalizeModelMergeKey,
+  parseDescriptionCaption,
   parseModelLabel,
   parseModelMultiplier,
   parseMultiplierFromText,
@@ -64,6 +68,7 @@ export type {
   ParsedMultiplier,
   ProviderModelOf,
 } from '@/utils/model-label'
+export type { DescriptionCaption, ModelLabelContext } from '@/utils/model-label'
 export {
   buildModelMetadataTable,
   canonicalModelMergeKey,

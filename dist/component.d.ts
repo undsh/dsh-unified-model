@@ -18,8 +18,15 @@ interface ParsedModelLabel {
   /** Remaining variant/group name after stripping leading tags. */
   readonly groupName: string;
 }
+/** Catalog facts a label recognizer may use beside the model display name. */
+interface ModelLabelContext {
+  /** Provider display name, used to recognize a name's provider suffix as noise. */
+  readonly providerName?: string;
+  /** Provider description, which may carry channel tags and the billing group. */
+  readonly description?: string;
+}
 /** Recognizer function that parses a model display name into structured variant metadata. */
-type ModelLabelRecognizer = (name: string) => ParsedModelLabel | undefined;
+type ModelLabelRecognizer = (name: string, context?: ModelLabelContext) => ParsedModelLabel | undefined;
 /** Semantic visual tone for billing multipliers (`<1` discount, `=1` neutral, `>1` surcharge). */
 type MultiplierTone = 'discount' | 'neutral' | 'surcharge';
 /** Parsed billing multiplier with numeric value, formatted label, and semantic tone. */
@@ -120,8 +127,35 @@ declare function parseVariantTags(variantText: string): {
   readonly groupName: string;
 };
 declare function atSeparatorLabelRecognizer(name: string): ParsedModelLabel | undefined;
+/** Tags, channel group, and whole caption parsed from a provider description. */
+interface DescriptionCaption {
+  /** Leading caption segments, rendered as colored variant tags. */
+  readonly tags: readonly ModelVariantTag[];
+  /** Trailing caption segment, which names the billing group. */
+  readonly groupName: string;
+  /** Caption text with billing and capacity segments removed. */
+  readonly text: string;
+}
+/**
+ * Read a provider description such as `低价 · 满血 · 国模 · 0.65x` as variant labels.
+ *
+ * Providers that fold a channel group into a model's `description` join its
+ * leading tags and group name with `·`; the trailing caption segment names the
+ * group while the leading ones are its tags. Billing multipliers and capacity
+ * statements are not labels, so they are dropped.
+ */
+declare function parseDescriptionCaption(description: string | undefined): DescriptionCaption | undefined;
+/**
+ * Recognize labels for providers that spell a model name as `<model> @ <provider>`
+ * and carry the channel group in the description instead of the name.
+ *
+ * A suffix equal to the provider's own display name names no group, so it is
+ * stripped; the description then supplies the tags and group label. Names and
+ * suffixes of any other shape are left to the ordered recognizers.
+ */
+declare function captionLabelRecognizer(name: string, context?: ModelLabelContext): ParsedModelLabel | undefined;
 declare const DEFAULT_LABEL_RECOGNIZERS: readonly ModelLabelRecognizer[];
-declare function parseModelLabel(name: string, recognizers?: readonly ModelLabelRecognizer[]): ParsedModelLabel;
+declare function parseModelLabel(name: string, recognizers?: readonly ModelLabelRecognizer[], context?: ModelLabelContext): ParsedModelLabel;
 declare function keywordMultiplierRecognizer(text: string): ParsedMultiplier | undefined;
 declare function bareMultiplierRecognizer(text: string): ParsedMultiplier | undefined;
 declare const DEFAULT_MULTIPLIER_RECOGNIZERS: readonly MultiplierRecognizer[];
@@ -358,7 +392,7 @@ interface ModelSelectProps {
   readonly metadata?: ModelMetadataTable;
   /** Enable and configure the inline reasoning effort slider. Defaults to `false`. */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig;
-  /** Custom ordered recognizer chain for parsing variant labels. */
+  /** Custom ordered recognizer chain for parsing variant labels from model names and provider descriptions. */
   readonly labelRecognizers?: readonly ModelLabelRecognizer[];
   /** Custom ordered recognizer chain for parsing billing multipliers. */
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[];
@@ -450,4 +484,17 @@ declare function subscribePreferences(listener: () => void): () => void;
 /** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
 declare function useUnifiedModelPreferences(): UnifiedModelPreferences;
 //#endregion
-export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+//#region src/utils/effort-label.d.ts
+/** Display locale for reasoning effort labels. */
+type EffortLabelLocale = 'zh' | 'en';
+/** Minimal reasoning effort shape needed to resolve its display label. */
+interface ReasoningEffortLike {
+  /** Effort identifier sent to the provider (`off`, `low`, `max`, ...). */
+  readonly id: string;
+  /** Provider-supplied display name, which may be an untranslated id. */
+  readonly name: string;
+}
+/** Resolve the display label for one reasoning effort, mapping known provider levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) to the locale's canonical name and keeping unknown names as supplied. */
+declare function resolveEffortLabel(effort: ReasoningEffortLike, locale: EffortLabelLocale): string;
+//#endregion
+export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, type DescriptionCaption, EMPTY_CATALOG, type EffortLabelLocale, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelContext, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, type ReasoningEffortLike, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

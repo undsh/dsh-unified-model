@@ -27,6 +27,7 @@ import { TriggerModelContent, VariantRowContent } from '@/client/components/vari
 import { EMPTY_CATALOG, useHostModelMetadata, useHostModelState } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
+import { resolveEffortLabel } from '@/utils/effort-label'
 import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
 import { canonicalModelMergeKey, compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
 import { rankByName } from '@/utils/rank-by-name'
@@ -95,7 +96,7 @@ export interface ModelSelectProps {
   readonly metadata?: ModelMetadataTable
   /** Enable and configure the inline reasoning effort slider. Defaults to `false`. */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig
-  /** Custom ordered recognizer chain for parsing variant labels. */
+  /** Custom ordered recognizer chain for parsing variant labels from model names and provider descriptions. */
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
   /** Custom ordered recognizer chain for parsing billing multipliers. */
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
@@ -312,7 +313,10 @@ export function ModelSelect({
     ? undefined
     : effectiveEffort === undefined
       ? t('effortDefault')
-      : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+      : resolveEffortLabel(
+          reasoning.efforts.find(level => level.id === effectiveEffort) ?? { id: effectiveEffort, name: effectiveEffort },
+          resolvedLocale,
+        )
 
   const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
     ? []
@@ -323,7 +327,7 @@ export function ModelSelect({
         ...reasoning.efforts.map(effort => ({
           key: `effort:${effort.id}`,
           effort: effort.id,
-          label: effort.name,
+          label: resolveEffortLabel(effort, resolvedLocale),
         })),
       ], [reasoning, resolvedLocale])
 

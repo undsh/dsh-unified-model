@@ -55,6 +55,17 @@ function UnifiedModelPluginConfigView({ view }: PluginConfigViewProps): ReactNod
 export const inject = ['slots'] as const
 
 export function apply(ctx: Context): void {
+  ctx.slots.inject('settings.section', () =>
+    ctx.slots.register(
+      {
+        name: 'settings.section',
+        id: 'unified-model',
+        order: 55,
+        label: () => translate(detectLocale('auto'), 'settingsSectionLabel'),
+      },
+      UnifiedModelSettingsSection,
+    ))
+
   ctx.slots.inject('plugins.bundle.config', () =>
     ctx.slots.register(
       {

@@ -55,7 +55,9 @@ export function VariantRowContent({
   fallbackText?: string
 }): ReactNode {
   const hasVariant = parsed.variantText !== undefined
-  const labelText = hasVariant ? parsed.groupName : (fallbackText ?? displayName ?? modelName)
+  const labelText = hasVariant && parsed.groupName !== ''
+    ? parsed.groupName
+    : (fallbackText ?? displayName ?? modelName)
 
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">

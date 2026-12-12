@@ -18,11 +18,11 @@ A universal model-first selector plugin and reusable React component library for
 
 - 🧭 **3-level navigation**: Root menu shows Model / Group / Effort and drills down on demand.
 - 🗂️ **Friendly names & family grouping**: Resolves display names and families from `@earendil-works/pi-ai`.
-- 🏷️ **Generic tag & multiplier parsing**: Parses `@ [tag] group` and billing multipliers with extensible recognizer chains.
+- 🏷️ **Generic tag & multiplier parsing**: Parses `@ [tag] group`, `tag · group · ratio` captions, and billing multipliers with extensible recognizer chains.
 - ✨ **Clean trigger layout**: Supports `[labels] Display Name [ratio] Effort`.
 - ⚡ **Out-of-the-box default mode**: Works controlled or bound to the DSH default model via `<ModelSelect default />`.
 - 🎚️ **Optional reasoning slider**: Off by default; supports compact / block / pill styles and flow / gradient effects (max level by default).
-- 🔌 **Optional composer takeover**: Toggle it in Plugins → Unified model selector (off by default) to replace the composer model picker.
+- 🔌 **Optional composer takeover**: Toggle it in Settings → Model selector or the plugin page (off by default).
 
 ## Preview
 
@@ -42,7 +42,7 @@ Install `dsh-unified-model` in your DSH profile:
 dsh plugin --profile web add dsh-unified-model
 ```
 
-Enable it under Settings → Plugins, then turn on composer takeover in the plugin's own settings page if desired.
+Enable it under Settings → Plugins. Then turn on composer takeover in Settings → Model selector (or the plugin's own settings page) if desired.
 
 ## Integration (Lib)
 
@@ -184,7 +184,7 @@ Error message shown inside the model list pane with a retry action.
 - **Type**: `readonly ModelLabelRecognizer[]`
 - **Default**: `{}`
 
-Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`).
+Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`), including provider-description captions such as `tag · group · 0.65x`.
 
 ### `loading`
 

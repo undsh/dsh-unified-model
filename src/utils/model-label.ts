@@ -18,8 +18,16 @@ export interface ParsedModelLabel {
   readonly groupName: string
 }
 
+/** Catalog facts a label recognizer may use beside the model display name. */
+export interface ModelLabelContext {
+  /** Provider display name, used to recognize a name's provider suffix as noise. */
+  readonly providerName?: string
+  /** Provider description, which may carry channel tags and the billing group. */
+  readonly description?: string
+}
+
 /** Recognizer function that parses a model display name into structured variant metadata. */
-export type ModelLabelRecognizer = (name: string) => ParsedModelLabel | undefined
+export type ModelLabelRecognizer = (name: string, context?: ModelLabelContext) => ParsedModelLabel | undefined
 
 /** Semantic visual tone for billing multipliers (`<1` discount, `=1` neutral, `>1` surcharge). */
 export type MultiplierTone = 'discount' | 'neutral' | 'surcharge'
@@ -183,16 +191,100 @@ export function atSeparatorLabelRecognizer(name: string): ParsedModelLabel | und
   }
 }
 
+/** Tags, channel group, and whole caption parsed from a provider description. */
+export interface DescriptionCaption {
+  /** Leading caption segments, rendered as colored variant tags. */
+  readonly tags: readonly ModelVariantTag[]
+  /** Trailing caption segment, which names the billing group. */
+  readonly groupName: string
+  /** Caption text with billing and capacity segments removed. */
+  readonly text: string
+}
+
+const CAPTION_SEPARATOR_RE = /\s*[·•]\s*/u
+const RATIO_SEGMENT_RE = /^\d+(?:\.\d+)?[x×]$/iu
+const CONTEXT_SEGMENT_RE = /^(?:上下文|context)\s*(?:[:：]\s*)?\d+(?:\.\d+)?\s*k?$/iu
+
+function normalizeLabelText(value: string): string {
+  return value.trim().replace(/\s+/gu, ' ').toLowerCase()
+}
+
+/**
+ * Read a provider description such as `低价 · 满血 · 国模 · 0.65x` as variant labels.
+ *
+ * Providers that fold a channel group into a model's `description` join its
+ * leading tags and group name with `·`; the trailing caption segment names the
+ * group while the leading ones are its tags. Billing multipliers and capacity
+ * statements are not labels, so they are dropped.
+ */
+export function parseDescriptionCaption(description: string | undefined): DescriptionCaption | undefined {
+  if (description === undefined)
+    return undefined
+  const parts = description
+    .split(CAPTION_SEPARATOR_RE)
+    .map(part => part.trim())
+    .filter(part => part !== '' && !RATIO_SEGMENT_RE.test(part) && !CONTEXT_SEGMENT_RE.test(part))
+  if (parts.length === 0)
+    return undefined
+  const groupName = parts[parts.length - 1]!
+  return {
+    tags: parts.slice(0, -1).map(text => ({ text, hue: tagHueFor(text) })),
+    groupName,
+    text: parts.join(' · '),
+  }
+}
+
+/**
+ * Recognize labels for providers that spell a model name as `<model> @ <provider>`
+ * and carry the channel group in the description instead of the name.
+ *
+ * A suffix equal to the provider's own display name names no group, so it is
+ * stripped; the description then supplies the tags and group label. Names and
+ * suffixes of any other shape are left to the ordered recognizers.
+ */
+export function captionLabelRecognizer(name: string, context?: ModelLabelContext): ParsedModelLabel | undefined {
+  const providerName = context?.providerName
+  if (providerName === undefined || providerName.trim() === '')
+    return undefined
+  const at = name.lastIndexOf(VARIANT_SEPARATOR)
+  if (at <= 0)
+    return undefined
+  const baseName = name.slice(0, at).trim()
+  const variantText = name.slice(at + VARIANT_SEPARATOR.length).trim()
+  if (baseName === '' || variantText === '')
+    return undefined
+  const { tags: nameTags, groupName: nameGroup } = parseVariantTags(variantText)
+  if (normalizeLabelText(nameGroup) !== normalizeLabelText(providerName))
+    return undefined
+  const caption = parseDescriptionCaption(context?.description)
+  if (caption === undefined) {
+    return {
+      baseName,
+      variantText,
+      tags: nameTags,
+      groupName: '',
+    }
+  }
+  return {
+    baseName,
+    variantText: caption.text,
+    tags: caption.tags.length > 0 ? caption.tags : nameTags,
+    groupName: caption.groupName,
+  }
+}
+
 export const DEFAULT_LABEL_RECOGNIZERS: readonly ModelLabelRecognizer[] = [
+  captionLabelRecognizer,
   atSeparatorLabelRecognizer,
 ]
 
 export function parseModelLabel(
   name: string,
   recognizers: readonly ModelLabelRecognizer[] = DEFAULT_LABEL_RECOGNIZERS,
+  context?: ModelLabelContext,
 ): ParsedModelLabel {
   for (const recognize of recognizers) {
-    const parsed = recognize(name)
+    const parsed = recognize(name, context)
     if (parsed !== undefined)
       return parsed
   }
@@ -283,7 +375,10 @@ export function mergeCatalogModels<P extends CatalogProviderLike>(
 
   for (const provider of providers) {
     for (const model of provider.models) {
-      const parsed = parseModelLabel(model.name, labelRecognizers)
+      const parsed = parseModelLabel(model.name, labelRecognizers, {
+        providerName: provider.name,
+        ...(model.description === undefined ? {} : { description: model.description }),
+      })
       const badgeText = model.badge === undefined ? undefined : resolveBadge(model.badge.text)
       const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers)
       const fromBadge = fromDescription === undefined

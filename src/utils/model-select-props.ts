@@ -97,7 +97,7 @@ const MODEL_SELECT_DEFAULTS = {
   reasoningSlider: false,
 
   /**
-   * Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`).
+   * Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`), including provider-description captions such as `tag · group · 0.65x`.
    * @type {readonly ModelLabelRecognizer[]}
    */
   labelRecognizers: { $schema: { default: undefined } },

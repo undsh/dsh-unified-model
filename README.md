@@ -18,11 +18,11 @@
 
 - 🧭 **三级清晰交互**：一级菜单展示「模型 / 分组 / 推理等级」，按需下钻确认。
 - 🗂️ **友好名称与家族分组**：优先读取 `@earendil-works/pi-ai` 名称与分组。
-- 🏷️ **通用标签与倍率解析**：自动解析 `@ [标签] 分组名` 与倍率，支持自定义识别器链。
+- 🏷️ **通用标签与倍率解析**：自动解析 `@ [标签] 分组名`、描述中的 `标签 · 分组 · 倍率`，支持自定义识别器链。
 - ✨ **精炼触发器排版**：支持 `[标签] 模型名 [倍率] 推理等级`。
 - ⚡ **开箱即用默认模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 默认模型。
 - 🎚️ **可选思考强度滑块**：默认关闭，支持紧凑 / 块面 / 胶囊样式、流光 / 渐变动画（最高档触发）。
-- 🔌 **可选输入栏接管**：在「插件 → 统一模型选择器」中开启，默认关闭，开启后低优先级接管主对话模型选择器。
+- 🔌 **可选输入栏接管**：在「设置 → 模型选择器」或插件页中开启，默认关闭。
 
 ## 预览
 
@@ -42,7 +42,7 @@
 dsh plugin --profile web add dsh-unified-model
 ```
 
-在 设置 → 插件 中启用，并在插件页的「统一模型选择器」中打开「接管主对话模型选择器」。
+在 设置 → 插件 中启用。之后可在 设置 → 模型选择器（或插件页的「统一模型选择器」）中打开「接管主对话模型选择器」。
 
 ## 集成（Lib）
 
@@ -184,7 +184,7 @@ Error message shown inside the model list pane with a retry action.
 - **Type**: `readonly ModelLabelRecognizer[]`
 - **Default**: `{}`
 
-Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`).
+Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`), including provider-description captions such as `tag · group · 0.65x`.
 
 ### `loading`
 

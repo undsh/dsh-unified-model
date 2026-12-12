@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { detectLocale, translate } from '@/client/locale'
 import { resetPreferences, updatePreferences, useUnifiedModelPreferences } from '@/client/preferences'
+import { resolveEffortLabel } from '@/utils/effort-label'
 import { resolveSliderConfig } from '@/utils/slider-config'
 
 const PREVIEW_OPTIONS: readonly ReasoningSliderOption[] = [
@@ -227,7 +228,10 @@ export function UnifiedModelSettingsSection({ embedded = false }: { readonly emb
           <div className="max-w-[320px] rounded-xl border border-(--dsw-alias-border-l2) bg-(--dsw-alias-bg-layer-1) p-1">
             <ReasoningSlider
               label={t('menuEffort')}
-              options={PREVIEW_OPTIONS}
+              options={PREVIEW_OPTIONS.map(option => ({
+                ...option,
+                label: resolveEffortLabel({ id: option.effort ?? option.key, name: option.label }, locale),
+              }))}
               value={previewEffort}
               config={{ ...resolved, enabled: true }}
               onCommit={setPreviewEffort}

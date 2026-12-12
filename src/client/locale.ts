@@ -23,7 +23,7 @@ export const LOCALE_DICTS = {
     teamDisableCancel: '取消',
     teamDisableConfirm: '确认停用',
     teamDisableClose: '关闭',
-    effortDefault: 'Default',
+    effortDefault: '默认',
     statusLoading: '正在刷新模型列表…',
     searchPlaceholder: '搜索模型…',
     searchClear: '清除搜索',

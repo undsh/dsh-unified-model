@@ -591,7 +591,7 @@ function MultiplierChip({ multiplier }) {
 /** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
 function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
 	const hasVariant = parsed.variantText !== void 0;
-	const labelText = hasVariant ? parsed.groupName : fallbackText ?? displayName ?? modelName;
+	const labelText = hasVariant && parsed.groupName !== "" ? parsed.groupName : fallbackText ?? displayName ?? modelName;
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
@@ -830,7 +830,7 @@ const LOCALE_DICTS = {
 		teamDisableCancel: "取消",
 		teamDisableConfirm: "确认停用",
 		teamDisableClose: "关闭",
-		effortDefault: "Default",
+		effortDefault: "默认",
 		statusLoading: "正在刷新模型列表…",
 		searchPlaceholder: "搜索模型…",
 		searchClear: "清除搜索",
@@ -1013,6 +1013,76 @@ function useUnifiedModelPreferences() {
 	return useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
 }
 //#endregion
+//#region src/utils/effort-label.ts
+const EFFORT_KEYS = [
+	"off",
+	"minimal",
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max"
+];
+const ZH_LABELS = {
+	off: "关闭",
+	minimal: "最低",
+	low: "低",
+	medium: "中",
+	high: "高",
+	xhigh: "很高",
+	max: "最高"
+};
+const EN_LABELS = {
+	off: "Off",
+	minimal: "Minimal",
+	low: "Low",
+	medium: "Medium",
+	high: "High",
+	xhigh: "XHigh",
+	max: "Max"
+};
+const EFFORT_ALIASES = {
+	none: "off",
+	disabled: "off",
+	close: "off",
+	off: "off",
+	不思考: "off",
+	关闭: "off",
+	最低: "minimal",
+	最小: "minimal",
+	极低: "minimal",
+	minimum: "minimal",
+	低: "low",
+	较低: "low",
+	中: "medium",
+	中等: "medium",
+	middle: "medium",
+	normal: "medium",
+	高: "high",
+	较高: "high",
+	很高: "xhigh",
+	极高: "xhigh",
+	最高档: "xhigh",
+	xhigh: "xhigh",
+	extrahigh: "xhigh",
+	veryhigh: "xhigh",
+	最高: "max",
+	maximum: "max"
+};
+function canonicalEffortKey(raw) {
+	if (raw === void 0) return void 0;
+	const normalized = raw.trim().toLowerCase().replace(/[\s_-]+/gu, "");
+	if (normalized === "") return void 0;
+	if (EFFORT_KEYS.includes(normalized)) return normalized;
+	return EFFORT_ALIASES[normalized];
+}
+/** Resolve the display label for one reasoning effort, mapping known provider levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) to the locale's canonical name and keeping unknown names as supplied. */
+function resolveEffortLabel(effort, locale) {
+	const key = canonicalEffortKey(effort.id) ?? canonicalEffortKey(effort.name);
+	if (key === void 0) return effort.name.trim() === "" ? effort.id : effort.name;
+	return (locale === "zh" ? ZH_LABELS : EN_LABELS)[key];
+}
+//#endregion
 //#region src/utils/model-label.ts
 const VARIANT_SEPARATOR = " @ ";
 const TAG_HUES = [
@@ -1070,10 +1140,70 @@ function atSeparatorLabelRecognizer(name) {
 		groupName
 	};
 }
-const DEFAULT_LABEL_RECOGNIZERS = [atSeparatorLabelRecognizer];
-function parseModelLabel(name, recognizers = DEFAULT_LABEL_RECOGNIZERS) {
+const CAPTION_SEPARATOR_RE = /\s*[·•]\s*/u;
+const RATIO_SEGMENT_RE = /^\d+(?:\.\d+)?[x×]$/iu;
+const CONTEXT_SEGMENT_RE = /^(?:上下文|context)\s*(?:[:：]\s*)?\d+(?:\.\d+)?\s*k?$/iu;
+function normalizeLabelText(value) {
+	return value.trim().replace(/\s+/gu, " ").toLowerCase();
+}
+/**
+* Read a provider description such as `低价 · 满血 · 国模 · 0.65x` as variant labels.
+*
+* Providers that fold a channel group into a model's `description` join its
+* leading tags and group name with `·`; the trailing caption segment names the
+* group while the leading ones are its tags. Billing multipliers and capacity
+* statements are not labels, so they are dropped.
+*/
+function parseDescriptionCaption(description) {
+	if (description === void 0) return void 0;
+	const parts = description.split(CAPTION_SEPARATOR_RE).map((part) => part.trim()).filter((part) => part !== "" && !RATIO_SEGMENT_RE.test(part) && !CONTEXT_SEGMENT_RE.test(part));
+	if (parts.length === 0) return void 0;
+	const groupName = parts[parts.length - 1];
+	return {
+		tags: parts.slice(0, -1).map((text) => ({
+			text,
+			hue: tagHueFor(text)
+		})),
+		groupName,
+		text: parts.join(" · ")
+	};
+}
+/**
+* Recognize labels for providers that spell a model name as `<model> @ <provider>`
+* and carry the channel group in the description instead of the name.
+*
+* A suffix equal to the provider's own display name names no group, so it is
+* stripped; the description then supplies the tags and group label. Names and
+* suffixes of any other shape are left to the ordered recognizers.
+*/
+function captionLabelRecognizer(name, context) {
+	const providerName = context?.providerName;
+	if (providerName === void 0 || providerName.trim() === "") return void 0;
+	const at = name.lastIndexOf(VARIANT_SEPARATOR);
+	if (at <= 0) return void 0;
+	const baseName = name.slice(0, at).trim();
+	const variantText = name.slice(at + 3).trim();
+	if (baseName === "" || variantText === "") return void 0;
+	const { tags: nameTags, groupName: nameGroup } = parseVariantTags(variantText);
+	if (normalizeLabelText(nameGroup) !== normalizeLabelText(providerName)) return void 0;
+	const caption = parseDescriptionCaption(context?.description);
+	if (caption === void 0) return {
+		baseName,
+		variantText,
+		tags: nameTags,
+		groupName: ""
+	};
+	return {
+		baseName,
+		variantText: caption.text,
+		tags: caption.tags.length > 0 ? caption.tags : nameTags,
+		groupName: caption.groupName
+	};
+}
+const DEFAULT_LABEL_RECOGNIZERS = [captionLabelRecognizer, atSeparatorLabelRecognizer];
+function parseModelLabel(name, recognizers = DEFAULT_LABEL_RECOGNIZERS, context) {
 	for (const recognize of recognizers) {
-		const parsed = recognize(name);
+		const parsed = recognize(name, context);
 		if (parsed !== void 0) return parsed;
 	}
 	return {
@@ -1125,7 +1255,10 @@ function mergeCatalogModels(providers, options = {}) {
 	const resolveMergeKey = options.resolveMergeKey;
 	const buckets = /* @__PURE__ */ new Map();
 	for (const provider of providers) for (const model of provider.models) {
-		const parsed = parseModelLabel(model.name, labelRecognizers);
+		const parsed = parseModelLabel(model.name, labelRecognizers, {
+			providerName: provider.name,
+			...model.description === void 0 ? {} : { description: model.description }
+		});
 		const badgeText = model.badge === void 0 ? void 0 : resolveBadge(model.badge.text);
 		const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers);
 		const fromBadge = fromDescription === void 0 ? parseMultiplierFromText(badgeText, multiplierRecognizers) : void 0;
@@ -1745,7 +1878,10 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), flatVisibleModels.length - 1);
 	const reasoning = currentVariant?.model.reasoning;
 	const effectiveEffort = current?.reasoningEffort ?? reasoning?.defaultEffort;
-	const effortLabel = currentVariant === void 0 || reasoning === void 0 ? void 0 : effectiveEffort === void 0 ? t("effortDefault") : reasoning.efforts.find((level) => level.id === effectiveEffort)?.name ?? effectiveEffort;
+	const effortLabel = currentVariant === void 0 || reasoning === void 0 ? void 0 : effectiveEffort === void 0 ? t("effortDefault") : resolveEffortLabel(reasoning.efforts.find((level) => level.id === effectiveEffort) ?? {
+		id: effectiveEffort,
+		name: effectiveEffort
+	}, resolvedLocale);
 	const effortChoices = useMemo(() => reasoning === void 0 ? [] : [...reasoning.defaultEffort === void 0 ? [{
 		key: "provider-default",
 		effort: void 0,
@@ -1753,7 +1889,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	}] : [], ...reasoning.efforts.map((effort) => ({
 		key: `effort:${effort.id}`,
 		effort: effort.id,
-		label: effort.name
+		label: resolveEffortLabel(effort, resolvedLocale)
 	}))], [reasoning, resolvedLocale]);
 	const busy = pending !== null;
 	const paneFocus = useRef(null);
@@ -2488,4 +2624,4 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
