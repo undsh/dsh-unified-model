@@ -310,12 +310,12 @@ function createUnifiedModelHandler(ctx) {
 //#region src/index.ts
 const inject = ["webServer"];
 function apply(ctx) {
-	ctx.webServer.register({
+	ctx.effect(() => ctx.webServer.register({
 		kind: "prefix",
 		path: "/api/unified-model",
 		auth: "required",
 		handler: createUnifiedModelHandler(ctx)
-	});
+	}));
 }
 //#endregion
 export { apply, inject };

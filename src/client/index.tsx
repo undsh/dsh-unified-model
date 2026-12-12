@@ -16,7 +16,6 @@ import { UnifiedModelSettingsSection } from '@/client/slots/settings-section'
 export * from '@/component'
 
 const PACKAGE_NAME = 'dsh-unified-model'
-const SELF_ROW_CONFIG_KEY = `${PACKAGE_NAME}#${PACKAGE_NAME}`
 
 interface PluginConfigViewProps {
   readonly view: 'summary' | 'page'
@@ -52,14 +51,16 @@ export function apply(ctx: Context): void {
       UnifiedModelPluginConfigView,
     ))
 
-  ctx.slots.inject('plugins.row.config', () =>
-    ctx.slots.register(
-      {
-        name: 'plugins.row.config',
-        key: SELF_ROW_CONFIG_KEY,
-      },
-      UnifiedModelPluginConfigView,
-    ))
+  for (const bundle of [PACKAGE_NAME, 'dsh-supermesh']) {
+    ctx.slots.inject('plugins.row.config', () =>
+      ctx.slots.register(
+        {
+          name: 'plugins.row.config',
+          key: `${bundle}#${PACKAGE_NAME}`,
+        },
+        UnifiedModelPluginConfigView,
+      ))
+  }
 
   ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote'], (scope: Context) => {
     scope.effect(() => bindSessionRuntime({

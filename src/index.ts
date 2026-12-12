@@ -5,10 +5,10 @@ import { createUnifiedModelHandler } from '@/server/index'
 export const inject = ['webServer'] as const
 
 export function apply(ctx: Context): void {
-  ctx.webServer.register({
+  ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/api/unified-model',
     auth: 'required',
     handler: createUnifiedModelHandler(ctx),
-  })
+  }))
 }
