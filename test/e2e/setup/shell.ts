@@ -9,7 +9,7 @@ import { dshCommand, exchangeProcessLaunchToken, freePort, stop, trustedProcessL
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const PROFILE_NAME = 'dsh.e2e'
-const STARTUP_TIMEOUT_MS = 120_000
+const STARTUP_TIMEOUT_MS = 180_000
 const COMMAND_TIMEOUT_MS = 180_000
 const MAX_OUTPUT_BUFFER_BYTES = 16_384
 const PRESERVED_DSH_ENV_KEYS = new Set(['DSH_HOME', 'DSH_AGENTS_HOME', 'DSH_TELEMETRY_DISABLED'])

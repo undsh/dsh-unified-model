@@ -12,8 +12,8 @@ importers:
         specifier: '>=0.3.0-alpha.1'
         version: 0.3.0-alpha.1(8304aaaed89db3766f972e979c2513bc)
       dsh-taiwind:
-        specifier: ^0.3.9
-        version: 0.3.9
+        specifier: ^0.4.0
+        version: 0.4.0
     devDependencies:
       '@antfu/eslint-config':
         specifier: ^9.1.0
@@ -5413,9 +5413,9 @@ packages:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
 
-  dsh-taiwind@0.3.9:
-    resolution: {integrity: sha512-TiXStwK55zlFkoNbG8TBrhfmrC4cKzJFJ+fnOpAVelWgOYdf7pVTNHrS+dODFvx+BK5AfdwBwbT0aWLUs5BOYg==}
-    engines: {dsh: '>=0.2.3-alpha.3', node: '>=22.18.0'}
+  dsh-taiwind@0.4.0:
+    resolution: {integrity: sha512-cDbOGyAo4IRsJNAcWDbIVcjjucGAMaBQKUidmos/gcDBQyvpJCzh3VU8OZVhC7ZPcoUV801buE2XWLNC7sG0ag==}
+    engines: {dsh: '>=0.3.0-alpha.1 <0.4.0', node: '>=22.18.0'}
 
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
@@ -13855,7 +13855,7 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  dsh-taiwind@0.3.9:
+  dsh-taiwind@0.4.0:
     dependencies:
       '@tailwindcss/oxide': 4.3.3
       postcss: 8.5.20

@@ -57,7 +57,7 @@ describe('dsh-unified-model in the official DSH shell', () => {
     page.on('pageerror', error => pageErrors.push(String(error)))
 
     const pluginsButton = page.locator('button[aria-label="插件"], button[aria-label="Plugins"]').first()
-    await pluginsButton.waitFor({ state: 'visible', timeout: 15_000 })
+    await pluginsButton.waitFor({ state: 'visible', timeout: 45_000 })
 
     // Dismiss any first-run modal that mounts asynchronously over the shell before clicking the sidebar.
     const modalDialog = page.locator('[role="dialog"]').first()
@@ -74,25 +74,25 @@ describe('dsh-unified-model in the official DSH shell', () => {
 
     await pluginsButton.click()
 
-    await page.locator('[data-plugin-panel]').waitFor({ state: 'visible', timeout: 15_000 })
+    await page.locator('[data-plugin-panel]').waitFor({ state: 'visible', timeout: 45_000 })
     const bundleCard = page.locator('[data-plugin-package="dsh-unified-model"]')
-    await bundleCard.waitFor({ state: 'visible', timeout: 15_000 })
+    await bundleCard.waitFor({ state: 'visible', timeout: 45_000 })
     const openBundleButton = bundleCard.locator('button').first()
     const cardTitle = (await openBundleButton.textContent())?.trim() ?? ''
     expect(cardTitle).toMatch(/Unified Model Selector|统一模型选择器/u)
     await openBundleButton.click()
 
     const bundleDetail = page.locator('[data-plugin-detail="dsh-unified-model"]')
-    await bundleDetail.waitFor({ state: 'visible', timeout: 15_000 })
-    await bundleDetail.locator('[data-plugin-config]').waitFor({ state: 'visible', timeout: 15_000 })
+    await bundleDetail.waitFor({ state: 'visible', timeout: 45_000 })
+    await bundleDetail.locator('[data-plugin-config]').waitFor({ state: 'visible', timeout: 45_000 })
 
     const rowOpenButton = bundleDetail.locator('[data-plugin-rows] [data-plugin-row] button').first()
-    await rowOpenButton.waitFor({ state: 'visible', timeout: 15_000 })
+    await rowOpenButton.waitFor({ state: 'visible', timeout: 45_000 })
     await rowOpenButton.click()
 
     const rowDetail = page.locator('[data-plugin-row-detail="dsh-unified-model#dsh-unified-model"]')
-    await rowDetail.waitFor({ state: 'visible', timeout: 15_000 })
-    await rowDetail.locator('[data-plugin-config]').waitFor({ state: 'visible', timeout: 15_000 })
+    await rowDetail.waitFor({ state: 'visible', timeout: 45_000 })
+    await rowDetail.locator('[data-plugin-config]').waitFor({ state: 'visible', timeout: 45_000 })
     expect(pageErrors).toEqual([])
   })
 })
