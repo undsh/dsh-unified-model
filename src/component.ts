@@ -8,6 +8,7 @@ export {
   VariantRowContent,
   VariantTagChip,
 } from '@/client/components/variant-badges'
+export { config } from '@/client/config'
 export {
   EMPTY_CATALOG,
   refreshHostModelData,

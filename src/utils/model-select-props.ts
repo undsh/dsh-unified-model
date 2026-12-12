@@ -61,6 +61,12 @@ const MODEL_SELECT_DEFAULTS = {
   showGroup: true,
 
   /**
+   * Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
+   * @type {readonly ReactNode[]}
+   */
+  extra: [],
+
+  /**
    * Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Hosts without the Agent Teams projection keep the row hidden.
    * @type {boolean}
    */

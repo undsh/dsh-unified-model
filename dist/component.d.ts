@@ -384,6 +384,7 @@ interface ModelSelectProps {
   readonly onChange?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void;
   /** Show the "Group" entry row in the root menu for direct variant/provider switching. Defaults to `true`. */
   readonly showGroup?: boolean;
+  readonly extra?: readonly ReactNode[];
   /** Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Defaults to `false`. */
   readonly showTeam?: boolean;
   /** Official Agent Teams state and toggle callback; the switch renders only when supplied. */
@@ -410,7 +411,7 @@ interface ModelSelectProps {
   readonly className?: string;
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onChange: onChangeProp, showGroup, showTeam, team, showLabels, showRatio, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
+declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onChange: onChangeProp, showGroup, extra, showTeam, team, showLabels, showRatio, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
 //#endregion
 //#region src/client/components/reasoning-slider.d.ts
 interface ReasoningSliderOption {
@@ -464,6 +465,13 @@ declare function TriggerModelContent({ displayName, parsed, multiplier, badge, s
   showRatio?: boolean;
 }): ReactNode;
 //#endregion
+//#region src/client/config.d.ts
+declare const config$1: {
+  composer({ enable }: {
+    enable: boolean;
+  }): void;
+};
+//#endregion
 //#region src/client/preferences.d.ts
 /** Persisted user preferences for composer takeover and reasoning effort slider styling. */
 interface UnifiedModelPreferences {
@@ -497,4 +505,4 @@ interface ReasoningEffortLike {
 /** Resolve the display label for one reasoning effort, mapping known provider levels (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) to the locale's canonical name and keeping unknown names as supplied. */
 declare function resolveEffortLabel(effort: ReasoningEffortLike, locale: EffortLabelLocale): string;
 //#endregion
-export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, type DescriptionCaption, EMPTY_CATALOG, type EffortLabelLocale, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelContext, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, type ReasoningEffortLike, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, type DescriptionCaption, EMPTY_CATALOG, type EffortLabelLocale, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelContext, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectTeam, type ModelSelectVariant, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, type ReasoningEffortLike, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config$1 as config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

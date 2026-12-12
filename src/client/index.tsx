@@ -10,8 +10,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ReactNode } from 'react'
 import type { ComposerModelInjected, SessionModelDirectoryState } from '@/client/slots/composer-model'
+import { shouldTakeOverComposer, subscribeComposer, useComposerEnabled } from '@/client/config'
 import { detectLocale, translate } from '@/client/locale'
-import { getPreferences, subscribePreferences } from '@/client/preferences'
+import { subscribePreferences } from '@/client/preferences'
 import { ComposerModelSeat } from '@/client/slots/composer-model'
 import { UnifiedModelSettingsSection } from '@/client/slots/settings-section'
 
@@ -46,9 +47,10 @@ interface ModelDirectoriesLike {
 }
 
 function UnifiedModelPluginConfigView({ view }: PluginConfigViewProps): ReactNode {
+  const composerEnabled = useComposerEnabled()
   if (view === 'summary')
-    return translate(detectLocale('auto'), 'settingsDescription')
-  return <UnifiedModelSettingsSection />
+    return translate(detectLocale('auto'), composerEnabled ? 'settingsDescription' : 'settingsSliderDescription')
+  return <UnifiedModelSettingsSection composerEnabled={composerEnabled} />
 }
 
 export const inject = ['slots'] as const
@@ -151,8 +153,7 @@ export function apply(ctx: Context): void {
         return
       syncing = true
       try {
-        const enabled = getPreferences().takeoverComposer
-        if (!enabled) {
+        if (!shouldTakeOverComposer()) {
           reseatCount = 0
           unmountSeat()
           return
@@ -175,9 +176,11 @@ export function apply(ctx: Context): void {
 
     sync()
     const unsubscribePrefs = subscribePreferences(sync)
+    const unsubscribeComposer = subscribeComposer(sync)
     const unsubscribeSlots = scope.slots.subscribe(COMPOSER_SLOT, sync)
     scope.effect(() => () => {
       unsubscribePrefs()
+      unsubscribeComposer()
       unsubscribeSlots()
       unmountSeat()
     })

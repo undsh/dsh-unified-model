@@ -85,6 +85,7 @@ export interface ModelSelectProps {
   readonly onChange?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
   /** Show the "Group" entry row in the root menu for direct variant/provider switching. Defaults to `true`. */
   readonly showGroup?: boolean
+  readonly extra?: readonly ReactNode[]
   /** Render the official DSH Agent Teams switch under the Group row when `team` state is supplied. Defaults to `false`. */
   readonly showTeam?: boolean
   /** Official Agent Teams state and toggle callback; the switch renders only when supplied. */
@@ -129,6 +130,7 @@ export function ModelSelect({
   onReload: onReloadProp,
   onChange: onChangeProp,
   showGroup = true,
+  extra = [],
   showTeam = false,
   team,
   showLabels = false,
@@ -732,7 +734,7 @@ export function ModelSelect({
         <MenuSurface
           ref={menuRef}
           id={`${id}-menu`}
-          className="fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col overflow-hidden border-0 p-1 text-(--dsw-alias-label-primary)"
+          className={`fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col border-0 p-1 text-(--dsw-alias-label-primary) ${pane === 'root' && extra.length > 0 ? 'overflow-x-hidden overflow-y-auto [&>*]:shrink-0' : 'overflow-hidden'}`}
           style={{
             'position': 'fixed',
             'positionAnchor': anchorName,
@@ -792,6 +794,8 @@ export function ModelSelect({
                   <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
                 </button>
               )}
+
+              {extra}
 
               {showTeam && team !== undefined && (
                 <div className="relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)">

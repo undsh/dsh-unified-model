@@ -802,17 +802,17 @@ let snapshot = {
 	error: null,
 	saving: null
 };
-const listeners$1 = /* @__PURE__ */ new Set();
+const listeners$2 = /* @__PURE__ */ new Set();
 let inflightLoad = null;
 let inflightMetadata = null;
 function publish(next) {
 	snapshot = next;
-	for (const listener of listeners$1) listener();
+	for (const listener of listeners$2) listener();
 }
 function subscribe(listener) {
-	listeners$1.add(listener);
+	listeners$2.add(listener);
 	return () => {
-		listeners$1.delete(listener);
+		listeners$2.delete(listener);
 	};
 }
 async function fetchJson(url, init) {
@@ -1000,6 +1000,7 @@ const LOCALE_DICTS = {
 		retry: "重新加载",
 		groupFailed: "{name} 加载失败：{message}",
 		settingsDescription: "配置主对话模型选择器接管以及思考强度滑条的外观、拖动与动效。",
+		settingsSliderDescription: "配置思考强度滑条的外观、拖动与动效。",
 		settingsTakeover: "接管主对话模型选择器",
 		settingsTakeoverHelp: "开启后使用统一模型选择器替换主对话输入栏的默认模型按钮（默认关闭）。",
 		settingsSliderEnabled: "启用思考强度滑条",
@@ -1076,6 +1077,7 @@ const LOCALE_DICTS = {
 		retry: "Reload",
 		groupFailed: "{name} failed to load: {message}",
 		settingsDescription: "Configure composer model selector takeover and reasoning effort slider appearance, feel, and effects.",
+		settingsSliderDescription: "Configure reasoning effort slider appearance, feel, and effects.",
 		settingsTakeover: "Take over composer model selector",
 		settingsTakeoverHelp: "Replace the built-in conversation input model picker with the unified model selector (off by default).",
 		settingsSliderEnabled: "Enable reasoning effort slider",
@@ -1139,7 +1141,7 @@ const DEFAULT_PREFERENCES = {
 	takeoverComposer: false,
 	slider: { ...DEFAULT_SLIDER_CONFIG }
 };
-const listeners = /* @__PURE__ */ new Set();
+const listeners$1 = /* @__PURE__ */ new Set();
 let cached = null;
 function readStorage() {
 	if (typeof window === "undefined" || typeof window.localStorage === "undefined") return DEFAULT_PREFERENCES;
@@ -1169,7 +1171,7 @@ function setPreferences(next) {
 	if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") try {
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 	} catch {}
-	for (const listener of listeners) listener();
+	for (const listener of listeners$1) listener();
 }
 /** Update unified-model preferences using an immutable updater callback. */
 function updatePreferences(updater) {
@@ -1180,9 +1182,9 @@ function resetPreferences() {
 	setPreferences(DEFAULT_PREFERENCES);
 }
 function subscribePreferences(listener) {
-	listeners.add(listener);
+	listeners$1.add(listener);
 	return () => {
-		listeners.delete(listener);
+		listeners$1.delete(listener);
 	};
 }
 /** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
@@ -2027,7 +2029,7 @@ function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -2507,7 +2509,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		}), open && typeof document !== "undefined" && createPortal(/* @__PURE__ */ jsxs(MenuSurface, {
 			ref: menuRef,
 			id: `${id}-menu`,
-			className: "fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col overflow-hidden border-0 p-1 text-(--dsw-alias-label-primary)",
+			className: `fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col border-0 p-1 text-(--dsw-alias-label-primary) ${pane === "root" && extra.length > 0 ? "overflow-x-hidden overflow-y-auto [&>*]:shrink-0" : "overflow-hidden"}`,
 			style: {
 				"position": "fixed",
 				"positionAnchor": anchorName,
@@ -2577,6 +2579,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
 						]
 					}),
+					extra,
 					showTeam && team !== void 0 && /* @__PURE__ */ jsxs("div", {
 						className: "relative box-border flex min-h-[34px] items-center justify-between gap-4 rounded-[var(--dsw-radius-md)] px-2 text-[13px] leading-5 text-(--dsw-alias-label-primary) hover:bg-(--dsw-alias-interactive-bg-hover) focus-within:bg-(--dsw-alias-interactive-bg-hover)",
 						children: [/* @__PURE__ */ jsxs("span", {
@@ -2903,4 +2906,13 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+//#region src/client/config.ts
+let composerEnabled = true;
+const listeners = /* @__PURE__ */ new Set();
+const config = { composer({ enable }) {
+	if (composerEnabled === enable) return;
+	composerEnabled = enable;
+	for (const listener of listeners) listener();
+} };
+//#endregion
+export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, captionLabelRecognizer, compareModelGroups, config, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseDescriptionCaption, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveEffortLabel, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

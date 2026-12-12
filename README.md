@@ -90,7 +90,42 @@ pnpm add dsh-unified-model dsh-taiwind
 }
 ```
 
+### 由其他插件接管输入栏
+
+如果你的插件自行替换主对话模型选择器，在客户端调用 `config.composer({ enable: false })`。统一模型选择器会立即让出输入栏并隐藏接管开关，滑块设置仍可用。此配置仅在当前页面生效，不修改用户偏好。`enable: true` 恢复开关，是否接管仍取决于用户设置。
+
+```ts
+import type { Context } from '@deepseek-ai/cordis'
+import { config } from 'dsh-unified-model'
+
+export function apply(ctx: Context) {
+  ctx.effect(() => {
+    config.composer({ enable: false })
+    return () => config.composer({ enable: true })
+  })
+}
+```
+
 ## 使用 `<ModelSelect />`
+
+### 在一级菜单插入内容
+
+`extra` 按数组顺序渲染在「分组」之后、「智能体团队协作」和「推理等级」之前。隐藏分组时，内容紧跟「模型」。为每个元素指定稳定的 `key`；按钮使用 `role="menuitem"` 即可参与菜单方向键导航。
+
+```tsx
+import { ModelSelect } from 'dsh-unified-model'
+
+export function ExtendedPicker({ openSettings }: { openSettings: () => void }) {
+  return (
+    <ModelSelect
+      default
+      extra={[
+        <button key="settings" type="button" role="menuitem" onClick={openSettings}>模型设置</button>,
+      ]}
+    />
+  )
+}
+```
 
 ### 受控模式
 
@@ -194,6 +229,13 @@ Disable trigger interaction and menu actions.
 - **Default**: `null`
 
 Error message shown inside the model list pane with a retry action.
+
+### `extra`
+
+- **Type**: `readonly ReactNode[]`
+- **Default**: `[]`
+
+Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
 
 ### `labelRecognizers`
 

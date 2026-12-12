@@ -90,7 +90,42 @@ Declare `dsh-unified-model` in `dsh.client.inject` in your `package.json` and ma
 }
 ```
 
+### Let another plugin own the composer
+
+If your plugin provides its own composer model picker, call `config.composer({ enable: false })` on the client. The unified selector immediately releases the composer and hides its takeover switch. Slider settings remain available. This applies only to the current page and does not change the user's preference. `enable: true` restores the switch and respects the saved preference.
+
+```ts
+import type { Context } from '@deepseek-ai/cordis'
+import { config } from 'dsh-unified-model'
+
+export function apply(ctx: Context) {
+  ctx.effect(() => {
+    config.composer({ enable: false })
+    return () => config.composer({ enable: true })
+  })
+}
+```
+
 ## Usage (`<ModelSelect />`)
+
+### Extend the root menu
+
+`extra` renders items in array order after Group and before Agent Teams and Effort. When Group is hidden, the items follow Model. Give each element a stable `key`. Use `role="menuitem"` on buttons to include them in arrow-key navigation.
+
+```tsx
+import { ModelSelect } from 'dsh-unified-model'
+
+export function ExtendedPicker({ openSettings }: { openSettings: () => void }) {
+  return (
+    <ModelSelect
+      default
+      extra={[
+        <button key="settings" type="button" role="menuitem" onClick={openSettings}>Model settings</button>,
+      ]}
+    />
+  )
+}
+```
 
 ### Controlled mode
 
@@ -194,6 +229,13 @@ Disable trigger interaction and menu actions.
 - **Default**: `null`
 
 Error message shown inside the model list pane with a retry action.
+
+### `extra`
+
+- **Type**: `readonly ReactNode[]`
+- **Default**: `[]`
+
+Additional root menu content, in order after Group and before Agent Teams and reasoning effort.
 
 ### `labelRecognizers`
 

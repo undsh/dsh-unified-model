@@ -17,7 +17,7 @@ import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { detectLocale, translate } from '@/client/locale'
 import { resetPreferences, updatePreferences, useUnifiedModelPreferences } from '@/client/preferences'
 import { resolveEffortLabel } from '@/utils/effort-label'
-import { resolveSliderConfig } from '@/utils/slider-config'
+import { DEFAULT_SLIDER_CONFIG, resolveSliderConfig } from '@/utils/slider-config'
 
 const PREVIEW_OPTIONS: readonly ReasoningSliderOption[] = [
   { key: 'low', effort: 'low', label: 'Low' },
@@ -54,12 +54,19 @@ function ChoicePills<T extends string | number>({
   )
 }
 
-export function UnifiedModelSettingsSection(): ReactNode {
+export function UnifiedModelSettingsSection({ composerEnabled }: { composerEnabled: boolean }): ReactNode {
   const locale = detectLocale('auto')
   const t = (key: UnifiedLocaleKey): string => translate(locale, key)
   const prefs = useUnifiedModelPreferences()
   const resolved = resolveSliderConfig(prefs.slider)
   const [previewEffort, setPreviewEffort] = useState<string | undefined>('xhigh')
+
+  const reset = (): void => {
+    if (composerEnabled)
+      resetPreferences()
+    else
+      updatePreferences(current => ({ ...current, slider: { ...DEFAULT_SLIDER_CONFIG } }))
+  }
 
   const patchSlider = (patch: Partial<ReasoningSliderConfig>): void => {
     updatePreferences(current => ({
@@ -90,27 +97,29 @@ export function UnifiedModelSettingsSection(): ReactNode {
         <h3 className="m-0 text-sm font-medium text-(--dsw-alias-label-primary)">
           {t('settingsSectionLabel')}
         </h3>
-        <Button type="button" size="sm" variant="ghost" onClick={resetPreferences}>
+        <Button type="button" size="sm" variant="ghost" onClick={reset}>
           {t('settingsReset')}
         </Button>
       </header>
 
       <div className="overflow-hidden rounded-2xl border border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-1)">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="min-w-48 flex-1">
-            <div className="text-[13px] leading-5 font-medium">{t('settingsTakeover')}</div>
-            <p className="m-0 mt-0.5 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsTakeoverHelp')}</p>
+        {composerEnabled && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--dsw-alias-border-l3) px-4 py-3.5">
+            <div className="min-w-48 flex-1">
+              <div className="text-[13px] leading-5 font-medium">{t('settingsTakeover')}</div>
+              <p className="m-0 mt-0.5 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsTakeoverHelp')}</p>
+            </div>
+            <Switch
+              checked={prefs.takeoverComposer}
+              label={t('settingsTakeover')}
+              onChange={(checked) => {
+                updatePreferences(current => ({ ...current, takeoverComposer: checked }))
+              }}
+            />
           </div>
-          <Switch
-            checked={prefs.takeoverComposer}
-            label={t('settingsTakeover')}
-            onChange={(checked) => {
-              updatePreferences(current => ({ ...current, takeoverComposer: checked }))
-            }}
-          />
-        </div>
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="min-w-48 flex-1">
             <div className="text-[13px] leading-5 font-medium">{t('settingsSliderEnabled')}</div>
             <p className="m-0 mt-0.5 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsSliderEnabledHelp')}</p>
