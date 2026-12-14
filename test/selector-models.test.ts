@@ -2,9 +2,30 @@ import { describe, expect, it } from 'vitest'
 import { getPiAiModelMetadata } from '@/server/model-metadata'
 import { providerRowLabel } from '@/utils/model-label'
 import { buildModelMetadataTable, lookupModelMetadata } from '@/utils/model-metadata'
+import { rankByName } from '@/utils/rank-by-name'
 import { mergeSelectorModels, resolveCatalogDisplay } from '@/utils/selector-models'
 
 describe('mergeSelectorModels', () => {
+  it('按系列、供应商和不同线路的组名查找模型，保留所有线路且不重复显示', () => {
+    const rows = mergeSelectorModels([
+      { id: 'a', name: '北区', models: [
+        { id: 'gpt-5', name: 'GPT-5 @ [推荐]极速专线' },
+        { id: 'gemini-3', name: 'Gemini 3' },
+      ] },
+      { id: 'b', name: 'South', displayName: '南区', models: ['[活动]极速 Plus', '海外组'].map(group => ({
+        id: 'gpt-5',
+        name: 'GPT-5',
+        billingGroup: { group },
+      })) },
+    ], undefined)
+    const gpt = rows.find(row => row.group === 'OpenAI')!
+    expect(gpt.variants).toHaveLength(3)
+    for (const query of ['openai', 'South', '南区', '极速', '极速专线', ' 海外组 ', 'pLuS', '活动', 'gpt-5'])
+      expect(rankByName(rows, query)).toEqual([gpt])
+    expect(rankByName(rows, '海外专线')).toEqual([])
+    expect(rankByName(rows, '  ')).toBe(rows)
+  })
+
   it('未收录的同一模型按 ID 合并，保留自定义名称和所有计费分组', () => {
     const id = 'gpt-6.3-astra'
     const custom = { id: 'custom', name: 'Custom', models: [{ id, name: 'xxxx' }] }

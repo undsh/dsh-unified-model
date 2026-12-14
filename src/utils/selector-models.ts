@@ -60,7 +60,7 @@ export function resolveCatalogDisplay(providerId: string, id: string, label: str
   return { ...resolved, providerLabel }
 }
 
-export function mergeSelectorModels<P extends CatalogProviderLike>(
+export function mergeSelectorModels<P extends CatalogProviderLike & { displayName?: string }>(
   providers: readonly P[],
   metadata: ModelMetadataTable | undefined,
   options: Omit<MergeCatalogModelsOptions<P>, 'resolveMergeKey'> = {},
@@ -104,5 +104,20 @@ export function mergeSelectorModels<P extends CatalogProviderLike>(
       return key
     },
   })
-  return merged.map(model => ({ ...model, ...displays.get(model.key)! }))
+  return merged.map((model) => {
+    const display = displays.get(model.key)!
+    const searchKeys = new Set([display.displayName, display.group])
+    for (const { parsed, model: variant, provider } of model.variants) {
+      searchKeys.add(parsed.baseName)
+      searchKeys.add(variant.id)
+      searchKeys.add(provider.name)
+      if (provider.displayName)
+        searchKeys.add(provider.displayName)
+      if (parsed.groupName)
+        searchKeys.add(parsed.groupName)
+      if (variant.billingGroup)
+        searchKeys.add(variant.billingGroup.group)
+    }
+    return { ...model, ...display, searchKeys: [...searchKeys] }
+  })
 }

@@ -234,43 +234,26 @@ export function ModelMenu({
   const currentVariant = currentMatch?.variant
 
   const decoratedModels = useMemo(() => {
-    const resolvedItems = mergedModels.map((modelGroup) => {
-      const variantBaseNames = Array.from(new Set(modelGroup.variants.map(variant => variant.parsed.baseName).filter(Boolean)))
-      const variantModelIds = Array.from(new Set(modelGroup.variants.map(variant => variant.model.id).filter(Boolean)))
-      const searchAliases = Array.from(new Set([modelGroup.displayName, ...variantBaseNames, ...variantModelIds]))
-      return {
-        modelGroup,
-        displayName: modelGroup.displayName,
-        group: modelGroup.group,
-        searchName: searchAliases.join(' '),
-      }
-    })
-
     const displayNameCounts = new Map<string, number>()
-    for (const item of resolvedItems) {
+    for (const item of mergedModels) {
       const key = item.displayName.trim().toLowerCase()
       displayNameCounts.set(key, (displayNameCounts.get(key) ?? 0) + 1)
     }
 
-    return resolvedItems.map((item) => {
-      const normalizedDisplay = item.displayName.trim().toLowerCase()
+    return mergedModels.map((modelGroup) => {
+      const { displayName, group, searchKeys } = modelGroup
+      const normalizedDisplay = displayName.trim().toLowerCase()
       const duplicate = (displayNameCounts.get(normalizedDisplay) ?? 0) > 1
-      const disambiguator = duplicate && item.modelGroup.name.trim().toLowerCase() !== normalizedDisplay
-        ? item.modelGroup.name
+      const disambiguator = duplicate && modelGroup.name.trim().toLowerCase() !== normalizedDisplay
+        ? modelGroup.name
         : undefined
-      return {
-        modelGroup: item.modelGroup,
-        displayName: item.displayName,
-        group: item.group,
-        disambiguator,
-        name: item.searchName,
-      }
+      return { modelGroup, displayName, group, disambiguator, searchKeys }
     })
   }, [mergedModels])
 
   const showSearch = mergedModels.length > 4
   const filteredDecorated = useMemo(
-    () => rankByName(decoratedModels, showSearch ? query.trim() : ''),
+    () => rankByName(decoratedModels, showSearch ? query : ''),
     [decoratedModels, query, showSearch],
   )
 

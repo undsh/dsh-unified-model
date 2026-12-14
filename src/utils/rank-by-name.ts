@@ -1,7 +1,6 @@
 /** Named candidate accepted by {@link rankByName}. */
-export interface RankableName {
-  readonly name: string
-  readonly label?: string
+interface RankableName {
+  readonly searchKeys: readonly string[]
 }
 
 function boundaryBonus(name: string, index: number): number {
@@ -16,13 +15,14 @@ function alignmentScore(name: string, query: string): number | undefined {
   if (query.length > name.length)
     return undefined
   const noMatch = Number.NEGATIVE_INFINITY
-  let previous: number[] = Array.from(name, () => noMatch)
+  let previous = new Float64Array(name.length).fill(noMatch)
+  let current = new Float64Array(name.length)
   for (let index = 0; index < name.length; index++) {
     if (name.charAt(index) === query.charAt(0))
       previous[index] = 1 + boundaryBonus(name, index) - index
   }
   for (let queryIndex = 1; queryIndex < query.length; queryIndex++) {
-    const current: number[] = Array.from(name, () => noMatch)
+    current.fill(noMatch)
     let left = noMatch
     let leftLeft = noMatch
     let bestGapped = noMatch
@@ -41,7 +41,7 @@ function alignmentScore(name: string, query: string): number | undefined {
       leftLeft = left
       left = previous[index]!
     }
-    previous = current
+    ;[previous, current] = [current, previous]
   }
   let best = noMatch
   for (const score of previous)
@@ -51,20 +51,19 @@ function alignmentScore(name: string, query: string): number | undefined {
 
 /**
  * Rank named items by a menu query: prefix hits first, then alignment score, then source order.
- * @param items - candidates in source order; an item's optional `label` is a second search key.
+ * @param items - candidates in source order, scored by their strongest individual key.
  * @param rawQuery - the text typed after the trigger, matched case-insensitively.
  * @returns the matching items, or the input list for an empty query.
  */
 export function rankByName<T extends RankableName>(items: readonly T[], rawQuery: string): readonly T[] {
-  const query = rawQuery.toLowerCase()
+  const query = rawQuery.trim().toLowerCase()
   if (query === '')
     return items
   const ranked: { item: T, index: number, prefix: boolean, score: number }[] = []
   items.forEach((item, index) => {
-    const keys = item.label === undefined ? [item.name] : [item.name, item.label]
     let prefix = false
     let score: number | undefined
-    for (const key of keys) {
+    for (const key of item.searchKeys) {
       const lower = key.toLowerCase()
       const keyScore = alignmentScore(lower, query)
       if (keyScore === undefined)

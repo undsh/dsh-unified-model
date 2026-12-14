@@ -130,19 +130,6 @@ function Item({ label, value, checked, disabled, onSelect }) {
 }
 const ExtraMenu = Object.assign(Menu, { Item });
 //#endregion
-//#region src/client/session-runtime.ts
-let runtime;
-const listeners$3 = /* @__PURE__ */ new Set();
-function subscribe$1(listener) {
-	listeners$3.add(listener);
-	return () => {
-		listeners$3.delete(listener);
-	};
-}
-function useSessionRuntime() {
-	return useSyncExternalStore(subscribe$1, () => runtime, () => void 0);
-}
-//#endregion
 //#region src/client/components/pixel-flow.ts
 const FRAME_MS = 1e3 / 30;
 const BAYER_4X4 = [
@@ -943,17 +930,17 @@ let snapshot = {
 	error: null,
 	saving: null
 };
-const listeners$2 = /* @__PURE__ */ new Set();
+const listeners$3 = /* @__PURE__ */ new Set();
 let inflightLoad = null;
 let inflightMetadata = null;
 function publish(next) {
 	snapshot = next;
-	for (const listener of listeners$2) listener();
+	for (const listener of listeners$3) listener();
 }
-function subscribe(listener) {
-	listeners$2.add(listener);
+function subscribe$1(listener) {
+	listeners$3.add(listener);
 	return () => {
-		listeners$2.delete(listener);
+		listeners$3.delete(listener);
 	};
 }
 async function fetchJson(url, init) {
@@ -1069,7 +1056,7 @@ async function refreshHostModelMetadata() {
 }
 /** Subscribe to host-served `@earendil-works/pi-ai` display metadata when no custom table is passed. */
 function useHostModelMetadata(enabled) {
-	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+	const state = useSyncExternalStore(subscribe$1, () => snapshot, () => snapshot);
 	useEffect(() => {
 		if (!enabled || state.metadata !== null) return;
 		refreshHostModelMetadata();
@@ -1078,7 +1065,7 @@ function useHostModelMetadata(enabled) {
 }
 /** Subscribe to DSH host model catalog and default selection state. */
 function useHostModelState(enabledCatalog, enabledDefault) {
-	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+	const state = useSyncExternalStore(subscribe$1, () => snapshot, () => snapshot);
 	const [requested, setRequested] = useState(false);
 	useEffect(() => {
 		if (!enabledCatalog && !enabledDefault) return;
@@ -1132,7 +1119,7 @@ const LOCALE_DICTS = {
 		teamDisableClose: "关闭",
 		effortDefault: "默认",
 		statusLoading: "正在刷新模型列表…",
-		searchPlaceholder: "搜索模型…",
+		searchPlaceholder: "搜索模型或组名…",
 		searchClear: "清除搜索",
 		searchEmpty: "没有匹配的模型。",
 		emptyModels: "暂无可用模型",
@@ -1209,7 +1196,7 @@ const LOCALE_DICTS = {
 		teamDisableClose: "Close",
 		effortDefault: "Default",
 		statusLoading: "Refreshing model list…",
-		searchPlaceholder: "Search models…",
+		searchPlaceholder: "Search models or groups…",
 		searchClear: "Clear search",
 		searchEmpty: "No matching models.",
 		emptyModels: "No models available.",
@@ -1286,7 +1273,7 @@ const DEFAULT_PREFERENCES = {
 		effect: "flow"
 	}
 };
-const listeners$1 = /* @__PURE__ */ new Set();
+const listeners$2 = /* @__PURE__ */ new Set();
 let cached = null;
 function readStorage() {
 	if (typeof window === "undefined" || typeof window.localStorage === "undefined") return DEFAULT_PREFERENCES;
@@ -1316,7 +1303,7 @@ function setPreferences(next) {
 	if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") try {
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 	} catch {}
-	for (const listener of listeners$1) listener();
+	for (const listener of listeners$2) listener();
 }
 /** Update unified-model preferences using an immutable updater callback. */
 function updatePreferences(updater) {
@@ -1327,9 +1314,9 @@ function resetPreferences() {
 	setPreferences(DEFAULT_PREFERENCES);
 }
 function subscribePreferences(listener) {
-	listeners$1.add(listener);
+	listeners$2.add(listener);
 	return () => {
-		listeners$1.delete(listener);
+		listeners$2.delete(listener);
 	};
 }
 /** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
@@ -2001,10 +1988,11 @@ function boundaryBonus(name, index) {
 function alignmentScore(name, query) {
 	if (query.length > name.length) return void 0;
 	const noMatch = Number.NEGATIVE_INFINITY;
-	let previous = Array.from(name, () => noMatch);
+	let previous = new Float64Array(name.length).fill(noMatch);
+	let current = new Float64Array(name.length);
 	for (let index = 0; index < name.length; index++) if (name.charAt(index) === query.charAt(0)) previous[index] = 1 + boundaryBonus(name, index) - index;
 	for (let queryIndex = 1; queryIndex < query.length; queryIndex++) {
-		const current = Array.from(name, () => noMatch);
+		current.fill(noMatch);
 		let left = noMatch;
 		let leftLeft = noMatch;
 		let bestGapped = noMatch;
@@ -2020,7 +2008,7 @@ function alignmentScore(name, query) {
 			leftLeft = left;
 			left = previous[index];
 		}
-		previous = current;
+		[previous, current] = [current, previous];
 	}
 	let best = noMatch;
 	for (const score of previous) best = Math.max(best, score);
@@ -2028,19 +2016,18 @@ function alignmentScore(name, query) {
 }
 /**
 * Rank named items by a menu query: prefix hits first, then alignment score, then source order.
-* @param items - candidates in source order; an item's optional `label` is a second search key.
+* @param items - candidates in source order, scored by their strongest individual key.
 * @param rawQuery - the text typed after the trigger, matched case-insensitively.
 * @returns the matching items, or the input list for an empty query.
 */
 function rankByName(items, rawQuery) {
-	const query = rawQuery.toLowerCase();
+	const query = rawQuery.trim().toLowerCase();
 	if (query === "") return items;
 	const ranked = [];
 	items.forEach((item, index) => {
-		const keys = item.label === void 0 ? [item.name] : [item.name, item.label];
 		let prefix = false;
 		let score;
-		for (const key of keys) {
+		for (const key of item.searchKeys) {
 			const lower = key.toLowerCase();
 			const keyScore = alignmentScore(lower, query);
 			if (keyScore === void 0) continue;
@@ -2163,10 +2150,23 @@ function mergeSelectorModels(providers, metadata, options = {}) {
 			});
 			return key;
 		}
-	}).map((model) => ({
-		...model,
-		...displays.get(model.key)
-	}));
+	}).map((model) => {
+		const display = displays.get(model.key);
+		const searchKeys = /* @__PURE__ */ new Set([display.displayName, display.group]);
+		for (const { parsed, model: variant, provider } of model.variants) {
+			searchKeys.add(parsed.baseName);
+			searchKeys.add(variant.id);
+			searchKeys.add(provider.name);
+			if (provider.displayName) searchKeys.add(provider.displayName);
+			if (parsed.groupName) searchKeys.add(parsed.groupName);
+			if (variant.billingGroup) searchKeys.add(variant.billingGroup.group);
+		}
+		return {
+			...model,
+			...display,
+			searchKeys: [...searchKeys]
+		};
+	});
 }
 //#endregion
 //#region src/client/components/model-menu.tsx
@@ -2249,40 +2249,25 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const currentModelKey = currentMatch?.modelGroup.key;
 	const currentVariant = currentMatch?.variant;
 	const decoratedModels = useMemo(() => {
-		const resolvedItems = mergedModels.map((modelGroup) => {
-			const variantBaseNames = Array.from(new Set(modelGroup.variants.map((variant) => variant.parsed.baseName).filter(Boolean)));
-			const variantModelIds = Array.from(new Set(modelGroup.variants.map((variant) => variant.model.id).filter(Boolean)));
-			const searchAliases = Array.from(/* @__PURE__ */ new Set([
-				modelGroup.displayName,
-				...variantBaseNames,
-				...variantModelIds
-			]));
-			return {
-				modelGroup,
-				displayName: modelGroup.displayName,
-				group: modelGroup.group,
-				searchName: searchAliases.join(" ")
-			};
-		});
 		const displayNameCounts = /* @__PURE__ */ new Map();
-		for (const item of resolvedItems) {
+		for (const item of mergedModels) {
 			const key = item.displayName.trim().toLowerCase();
 			displayNameCounts.set(key, (displayNameCounts.get(key) ?? 0) + 1);
 		}
-		return resolvedItems.map((item) => {
-			const normalizedDisplay = item.displayName.trim().toLowerCase();
-			const disambiguator = (displayNameCounts.get(normalizedDisplay) ?? 0) > 1 && item.modelGroup.name.trim().toLowerCase() !== normalizedDisplay ? item.modelGroup.name : void 0;
+		return mergedModels.map((modelGroup) => {
+			const { displayName, group, searchKeys } = modelGroup;
+			const normalizedDisplay = displayName.trim().toLowerCase();
 			return {
-				modelGroup: item.modelGroup,
-				displayName: item.displayName,
-				group: item.group,
-				disambiguator,
-				name: item.searchName
+				modelGroup,
+				displayName,
+				group,
+				disambiguator: (displayNameCounts.get(normalizedDisplay) ?? 0) > 1 && modelGroup.name.trim().toLowerCase() !== normalizedDisplay ? modelGroup.name : void 0,
+				searchKeys
 			};
 		});
 	}, [mergedModels]);
 	const showSearch = mergedModels.length > 4;
-	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query.trim() : ""), [
+	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query : ""), [
 		decoratedModels,
 		query,
 		showSearch
@@ -3104,35 +3089,118 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	});
 }
 //#endregion
+//#region node_modules/.pnpm/@deepseek-ai+dsh-brand@0.3._d0db69af3f5271df4be78400a0f5ac1b/node_modules/@deepseek-ai/dsh-brand/lib/index.js
+/**
+* Duplicate-install-safe nominal primitive helpers.
+*
+* A brand makes structurally identical strings or numbers non-interchangeable
+* at the type level: a `SessionId` cannot be passed where a `ToolCallId` is
+* expected, and an event sequence cannot be passed as a log offset. Comparison,
+* logging, and serialization retain the underlying primitive behavior.
+*
+* This package owns no concrete domain value and keeps no runtime identity or mutable
+* state, so independently installed copies produce interchangeable values.
+*
+* @module @deepseek-ai/dsh-brand
+*/
+/**
+* Apply a compile-time string brand without changing the value.
+* @param value - string admitted by the domain that owns the target brand.
+* @returns the same string with the requested compile-time brand.
+*/
+function brandString(value) {
+	return value;
+}
+//#endregion
+//#region node_modules/.pnpm/@deepseek-ai+dsh-session@0._e365ef7e2afec65f0e216db4718d8724/node_modules/@deepseek-ai/dsh-session/lib/types/types.js
+/**
+* Brand a string as a {@link SessionId}.
+* @param id - the raw session id string.
+* @returns the same string with the session-id brand.
+*/
+function SessionId(id) {
+	return brandString(id);
+}
+//#endregion
+//#region src/client/session-runtime.ts
+function sessionPickerStatus({ phase, listed, binding, mode }) {
+	if (binding === "removed" || mode !== void 0 && mode !== "continuable") return "unavailable";
+	if (listed || binding === "live") return "available";
+	return phase === "pending" ? "loading" : "unavailable";
+}
+let runtime;
+const listeners$1 = /* @__PURE__ */ new Set();
+function subscribe(listener) {
+	listeners$1.add(listener);
+	return () => {
+		listeners$1.delete(listener);
+	};
+}
+function useSessionRuntime() {
+	return useSyncExternalStore(subscribe, () => runtime, () => void 0);
+}
+//#endregion
 //#region src/client/components/session-model-select.tsx
-function SessionModelSelect({ runtime, session, ...props }) {
+function LoadingPicker({ triggerVariant, locale, className, variant }) {
+	return /* @__PURE__ */ jsx(ModelMenu, {
+		catalog: EMPTY_CATALOG,
+		triggerVariant: triggerVariant ?? "composer",
+		locale,
+		className,
+		variant,
+		loading: true,
+		disabled: true
+	});
+}
+function SessionModelSelect({ session, ...props }) {
+	const runtime = useSessionRuntime();
+	if (!runtime) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
+	return /* @__PURE__ */ jsx(SessionPicker, {
+		...props,
+		runtime,
+		sessionId: SessionId(session)
+	});
+}
+function SessionPicker({ runtime, sessionId, ...props }) {
 	const { sessions, models } = runtime;
-	const sessionId = useSyncExternalStore(sessions.list.subscribe, () => {
-		return sessions.list.getSnapshot().byId[session]?.id;
+	const status = useSyncExternalStore(sessions.list.subscribe, () => {
+		const { byId, phase } = sessions.list.getSnapshot();
+		const snapshot = sessions.binding(sessionId)?.session.getSnapshot();
+		return sessionPickerStatus({
+			phase,
+			listed: Object.hasOwn(byId, sessionId),
+			binding: snapshot && (snapshot.removed ? "removed" : "live"),
+			mode: sessions.subagentAddress(sessionId)?.mode
+		});
 	});
 	const [source, setSource] = useState();
 	const [error, setError] = useState();
 	const [attempt, setAttempt] = useState(0);
-	const address = sessionId && sessions.subagentAddress(sessionId);
-	const available = !address || address.mode === "continuable";
 	useEffect(() => {
-		if (!sessionId || !available) return;
+		if (status !== "available") return;
+		setError(void 0);
 		const controller = new AbortController();
 		const { signal } = controller;
-		setError(void 0);
-		const reference = sessions.retain(sessionId, {
-			source: "dsh-unified-model",
-			signal
-		});
-		reference.ready.then((binding) => {
-			if (!signal.aborted) setSource({
+		let reference;
+		const fail = (reason) => {
+			if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
+		};
+		try {
+			reference = sessions.retain(sessionId, {
+				source: "dsh-unified-model",
+				signal
+			});
+			setSource({
 				runtime,
-				binding,
+				binding: reference.binding,
 				directory: models.directoryFor(sessionId)
 			});
-		}).catch((reason) => {
-			if (!signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
-		});
+			reference.ready.catch(fail);
+		} catch (reason) {
+			reference?.release();
+			fail(reason);
+			return;
+		}
 		return () => {
 			controller.abort();
 			reference.release();
@@ -3143,17 +3211,19 @@ function SessionModelSelect({ runtime, session, ...props }) {
 		sessions,
 		models,
 		sessionId,
-		available,
+		status,
 		attempt
 	]);
-	if (!sessionId || !available) return null;
+	if (status === "unavailable") return null;
+	if (status === "loading") return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
 	if (error !== void 0) return /* @__PURE__ */ jsx(Button, {
 		variant: "ghost",
+		disabled: props.disabled,
 		title: error,
 		onClick: () => setAttempt((n) => n + 1),
 		children: translate(detectLocale(props.locale ?? "auto"), "retry")
 	});
-	if (!source || source.runtime !== runtime || source.binding.sessionId !== sessionId) return null;
+	if (!source || source.runtime !== runtime || source.binding.sessionId !== sessionId) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
 	return /* @__PURE__ */ jsx(SessionModelSeat, {
 		...source,
 		...props
@@ -3289,18 +3359,10 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 //#region src/client/components/model-select.tsx
 function ModelSelect({ session, ...props }) {
 	if (session === void 0) return /* @__PURE__ */ jsx(ModelMenu, { ...props });
-	return /* @__PURE__ */ jsx(SessionPicker, {
+	return /* @__PURE__ */ jsx(SessionModelSelect, {
 		session,
 		...props
 	}, session);
-}
-function SessionPicker({ session, ...props }) {
-	const runtime = useSessionRuntime();
-	return runtime ? /* @__PURE__ */ jsx(SessionModelSelect, {
-		runtime,
-		session,
-		...props
-	}) : null;
 }
 //#endregion
 //#region src/client/config.ts

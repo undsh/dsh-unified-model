@@ -1,4 +1,4 @@
-import type { SessionBinding, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionBinding, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { ReactNode } from 'react'
 import type { ModelMenuProps, ModelSelectTeam } from '@/client/components/model-menu'
@@ -6,10 +6,13 @@ import type { ModelSelectionValue } from '@/client/host-model'
 import type { UnifiedLocaleKey } from '@/client/locale'
 import type { SessionRuntime } from '@/client/session-runtime'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ModelMenu } from '@/client/components/model-menu'
+import { EMPTY_CATALOG } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
+import { sessionPickerStatus, useSessionRuntime } from '@/client/session-runtime'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -23,51 +26,75 @@ interface SessionSource {
   directory: ModelDirectory
 }
 
-export function SessionModelSelect({ runtime, session, ...props }: ModelMenuProps & { runtime: SessionRuntime, session: string }): ReactNode {
+function LoadingPicker({ triggerVariant, locale, className, variant }: ModelMenuProps): ReactNode {
+  return <ModelMenu catalog={EMPTY_CATALOG} triggerVariant={triggerVariant ?? 'composer'} locale={locale} className={className} variant={variant} loading disabled />
+}
+
+export function SessionModelSelect({ session, ...props }: ModelMenuProps & { session: string }): ReactNode {
+  const runtime = useSessionRuntime()
+  if (!runtime)
+    return <LoadingPicker {...props} />
+  return <SessionPicker {...props} runtime={runtime} sessionId={SessionId(session)} />
+}
+
+function SessionPicker({ runtime, sessionId, ...props }: ModelMenuProps & { runtime: SessionRuntime, sessionId: SessionId }): ReactNode {
   const { sessions, models } = runtime
-  const sessionId = useSyncExternalStore(sessions.list.subscribe, () => {
-    const rows: Readonly<Record<string, SessionSummary>> = sessions.list.getSnapshot().byId
-    return rows[session]?.id
+  const status = useSyncExternalStore(sessions.list.subscribe, () => {
+    const { byId, phase } = sessions.list.getSnapshot()
+    const snapshot = sessions.binding(sessionId)?.session.getSnapshot()
+    return sessionPickerStatus({
+      phase,
+      listed: Object.hasOwn(byId, sessionId),
+      binding: snapshot && (snapshot.removed ? 'removed' : 'live'),
+      mode: sessions.subagentAddress(sessionId)?.mode,
+    })
   })
   const [source, setSource] = useState<SessionSource>()
   const [error, setError] = useState<string>()
   const [attempt, setAttempt] = useState(0)
-  const address = sessionId && sessions.subagentAddress(sessionId)
-  const available = !address || address.mode === 'continuable'
 
   // keep:effect Retain this exact session generation until the picker unmounts or changes target.
   useEffect(() => {
-    if (!sessionId || !available)
+    if (status !== 'available')
       return
+    setError(undefined)
     const controller = new AbortController()
     const { signal } = controller
-    setError(undefined)
-    const reference = sessions.retain(sessionId, { source: 'dsh-unified-model', signal })
-    void reference.ready.then((binding) => {
-      if (!signal.aborted)
-        setSource({ runtime, binding, directory: models.directoryFor(sessionId) })
-    }).catch((reason: unknown) => {
+    let reference: SessionReference | undefined
+    const fail = (reason: unknown): void => {
       if (!signal.aborted)
         setError(reason instanceof Error ? reason.message : String(reason))
-    })
+    }
+    try {
+      reference = sessions.retain(sessionId, { source: 'dsh-unified-model', signal })
+      setSource({ runtime, binding: reference.binding, directory: models.directoryFor(sessionId) })
+      void reference.ready.catch(fail)
+    }
+    catch (reason) {
+      reference?.release()
+      fail(reason)
+      return
+    }
     return () => {
       controller.abort()
       reference.release()
       setSource(undefined)
     }
-  }, [runtime, sessions, models, sessionId, available, attempt])
+  }, [runtime, sessions, models, sessionId, status, attempt])
 
-  if (!sessionId || !available)
+  if (status === 'unavailable')
     return null
+  if (status === 'loading')
+    return <LoadingPicker {...props} />
   if (error !== undefined) {
     return (
-      <Button variant="ghost" title={error} onClick={() => setAttempt(n => n + 1)}>
+      <Button variant="ghost" disabled={props.disabled} title={error} onClick={() => setAttempt(n => n + 1)}>
         {translate(detectLocale(props.locale ?? 'auto'), 'retry')}
       </Button>
     )
   }
   if (!source || source.runtime !== runtime || source.binding.sessionId !== sessionId)
-    return null
+    return <LoadingPicker {...props} />
   return <SessionModelSeat {...source} {...props} />
 }
 

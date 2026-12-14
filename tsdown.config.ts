@@ -10,7 +10,7 @@ export const dshExternal = [
   'react/jsx-runtime',
   'react-dom',
   'react-dom/client',
-  /^@deepseek-ai\//,
+  /^@deepseek-ai\/(?!(?:dsh-session\/types|dsh-brand)$)/,
   /^@earendil-works\//,
 ]
 
