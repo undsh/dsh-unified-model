@@ -1032,6 +1032,9 @@ export function ModelMenu({
 
           {pane === 'provider' && (
             <>
+              {loading && (
+                <div role="status" className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('statusLoading')}</div>
+              )}
               {error !== null && (
                 <div role="alert" className="flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)">
                   <span>{error}</span>

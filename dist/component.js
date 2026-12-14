@@ -1428,7 +1428,7 @@ const TAG_HUES = [
 	330
 ];
 const KEYWORD_MULTIPLIER_RE = /倍率\s*(?:[:：=]\s*)?(\d+(?:\.\d+)?)\s*[x×](?![\da-z])/iu;
-const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)[x×](?![\da-z])/iu;
+const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)\s*[x×](?![\da-z]|\s+\d)/iu;
 function tagHueFor(tag) {
 	const normalized = tag.trim();
 	let hash = 0;
@@ -1447,7 +1447,7 @@ function parseVariantTags(variantText) {
 			text,
 			hue: tagHueFor(text)
 		});
-		rest = rest.slice(end + 1);
+		rest = rest.slice(end + 1).trimStart();
 	}
 	return {
 		tags,
@@ -1469,7 +1469,7 @@ function atSeparatorLabelRecognizer(name) {
 	};
 }
 const CAPTION_SEPARATOR_RE = /\s*[·•]\s*/u;
-const RATIO_SEGMENT_RE = /^\d+(?:\.\d+)?[x×]$/iu;
+const RATIO_SEGMENT_RE = /^(?:(?:分组)?倍率\s*(?:[:：=]\s*)?)?\d+(?:\.\d+)?\s*[x×]$/iu;
 const CONTEXT_SEGMENT_RE = /^(?:上下文|context)\s*(?:[:：]\s*)?\d+(?:\.\d+)?\s*k?$/iu;
 function normalizeLabelText(value) {
 	return value.trim().replace(/\s+/gu, " ").toLowerCase();
@@ -1486,12 +1486,12 @@ function parseDescriptionCaption(description) {
 	if (description === void 0) return void 0;
 	const parts = description.split(CAPTION_SEPARATOR_RE).map((part) => part.trim()).filter((part) => part !== "" && !RATIO_SEGMENT_RE.test(part) && !CONTEXT_SEGMENT_RE.test(part));
 	if (parts.length === 0) return void 0;
-	const groupName = parts[parts.length - 1];
+	const { tags, groupName } = parseVariantTags(parts[parts.length - 1]);
 	return {
-		tags: parts.slice(0, -1).map((text) => ({
+		tags: [...parts.slice(0, -1).map((text) => ({
 			text,
 			hue: tagHueFor(text)
-		})),
+		})), ...tags],
 		groupName,
 		text: parts.join(" · ")
 	};
@@ -2960,6 +2960,11 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 					})
 				] }),
 				pane === "provider" && /* @__PURE__ */ jsxs(Fragment$1, { children: [
+					loading && /* @__PURE__ */ jsx("div", {
+						role: "status",
+						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+						children: t("statusLoading")
+					}),
 					error !== null && /* @__PURE__ */ jsxs("div", {
 						role: "alert",
 						className: "flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)",

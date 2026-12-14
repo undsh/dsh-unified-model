@@ -149,7 +149,7 @@ const VARIANT_SEPARATOR = ' @ '
 const TAG_HUES = [350, 160, 258, 199, 38, 189, 292, 239, 173, 84, 25, 330] as const
 
 const KEYWORD_MULTIPLIER_RE = /倍率\s*(?:[:：=]\s*)?(\d+(?:\.\d+)?)\s*[x×](?![\da-z])/iu
-const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)[x×](?![\da-z])/iu
+const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)\s*[x×](?![\da-z]|\s+\d)/iu
 
 export function tagHueFor(tag: string): number {
   const normalized = tag.trim()
@@ -173,7 +173,7 @@ export function parseVariantTags(variantText: string): {
     if (text === '')
       break
     tags.push({ text, hue: tagHueFor(text) })
-    rest = rest.slice(end + 1)
+    rest = rest.slice(end + 1).trimStart()
   }
   return {
     tags,
@@ -209,7 +209,7 @@ export interface DescriptionCaption {
 }
 
 const CAPTION_SEPARATOR_RE = /\s*[·•]\s*/u
-const RATIO_SEGMENT_RE = /^\d+(?:\.\d+)?[x×]$/iu
+const RATIO_SEGMENT_RE = /^(?:(?:分组)?倍率\s*(?:[:：=]\s*)?)?\d+(?:\.\d+)?\s*[x×]$/iu
 const CONTEXT_SEGMENT_RE = /^(?:上下文|context)\s*(?:[:：]\s*)?\d+(?:\.\d+)?\s*k?$/iu
 
 function normalizeLabelText(value: string): string {
@@ -233,9 +233,9 @@ export function parseDescriptionCaption(description: string | undefined): Descri
     .filter(part => part !== '' && !RATIO_SEGMENT_RE.test(part) && !CONTEXT_SEGMENT_RE.test(part))
   if (parts.length === 0)
     return undefined
-  const groupName = parts[parts.length - 1]!
+  const { tags, groupName } = parseVariantTags(parts[parts.length - 1]!)
   return {
-    tags: parts.slice(0, -1).map(text => ({ text, hue: tagHueFor(text) })),
+    tags: [...parts.slice(0, -1).map(text => ({ text, hue: tagHueFor(text) })), ...tags],
     groupName,
     text: parts.join(' · '),
   }

@@ -164,6 +164,17 @@ describe('parseModelLabel', () => {
 })
 
 describe('parseDescriptionCaption', () => {
+  it('separates bracketed tags from the group, ratio and context', () => {
+    const description = '[低价] [满血] Route 1017 · 分组倍率：0.5 × · 上下文 1024K'
+    const parsed = parseDescriptionCaption(description)
+    expect(parsed?.tags.map(tag => tag.text)).toEqual(['低价', '满血'])
+    expect(parsed?.groupName).toBe('Route 1017')
+    expect(parseModelMultiplier({ description })?.label).toBe('0.5x')
+    expect(parseDescriptionCaption('分组倍率 0.28x')).toBeUndefined()
+    expect(parseModelMultiplier({ description: '0.28 x' })?.value).toBe(0.28)
+    expect(parseModelMultiplier({ description: '1024 × 768' })).toBeUndefined()
+  })
+
   it('splits tags and group name while dropping ratio and capacity segments', () => {
     expect(parseDescriptionCaption('低价 · 满血 · 国模 · 0.65x')).toEqual({
       tags: [
