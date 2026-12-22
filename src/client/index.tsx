@@ -63,10 +63,11 @@ export function apply(ctx: Context): void {
   }
 
   ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote', 'remote.agentTeams'], (scope: Context) => {
+    const agentTeams = scope.remote.agentTeams
     scope.effect(() => bindSessionRuntime({
       sessions: scope.sessions,
       models: scope.modelDirectories,
-      setTeamMode: (sessionId, enabled) => scope.remote.agentTeams.setEnabled(sessionId, enabled),
+      setTeamMode: async (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled),
     }))
 
     const COMPOSER_SLOT = 'conversation.input.model'
