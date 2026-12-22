@@ -645,23 +645,15 @@ export function ModelMenu({
     return undefined
   }, [currentMatch, current, metadata])
 
-  const waiting = currentVariant === undefined && loading
-  const unset = current === null
-  const modelLabel = waiting
-    ? t('triggerLoading')
-    : unset
-      ? t('triggerUnset')
-      : currentDisplay?.displayName ?? currentVariant?.model.name ?? current?.model ?? t('triggerFallback')
+  const modelLabel = current === null
+    ? t(loading ? 'triggerLoading' : 'triggerUnset')
+    : currentDisplay?.displayName ?? currentVariant?.model.name ?? current.model
   const triggerTitle = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
-  const triggerAria = waiting
-    ? t('triggerLoading')
-    : unset
-      ? t('triggerUnset')
-      : currentVariant === undefined
-        ? t('triggerFallback')
-        : effortLabel === undefined
-          ? t('triggerAria', { model: modelLabel })
-          : t('triggerAriaEffort', { model: modelLabel, effort: effortLabel })
+  const triggerAria = current === null
+    ? modelLabel
+    : effortLabel === undefined
+      ? t('triggerAria', { model: modelLabel })
+      : t('triggerAriaEffort', { model: modelLabel, effort: effortLabel })
 
   const currentExtraBadge = currentVariant?.model.badge !== undefined && !currentVariant.multiplierFromBadge
     ? {

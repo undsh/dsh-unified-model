@@ -2588,11 +2588,9 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		current,
 		metadata
 	]);
-	const waiting = currentVariant === void 0 && loading;
-	const unset = current === null;
-	const modelLabel = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentDisplay?.displayName ?? currentVariant?.model.name ?? current?.model ?? t("triggerFallback");
+	const modelLabel = current === null ? t(loading ? "triggerLoading" : "triggerUnset") : currentDisplay?.displayName ?? currentVariant?.model.name ?? current.model;
 	const triggerTitle = effortLabel === void 0 ? modelLabel : `${modelLabel} · ${effortLabel}`;
-	const triggerAria = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentVariant === void 0 ? t("triggerFallback") : effortLabel === void 0 ? t("triggerAria", { model: modelLabel }) : t("triggerAriaEffort", {
+	const triggerAria = current === null ? modelLabel : effortLabel === void 0 ? t("triggerAria", { model: modelLabel }) : t("triggerAriaEffort", {
 		model: modelLabel,
 		effort: effortLabel
 	});
