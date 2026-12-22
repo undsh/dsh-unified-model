@@ -62,7 +62,7 @@ export function apply(ctx: Context): void {
       ))
   }
 
-  ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote'], (scope: Context) => {
+  ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote', 'remote.agentTeams'], (scope: Context) => {
     scope.effect(() => bindSessionRuntime({
       sessions: scope.sessions,
       models: scope.modelDirectories,
