@@ -121,7 +121,8 @@
     }
   },
   "dependencies": {
-    "dsh-taiwind": "^0.4.1"
+    "dsh-detach": "^0.1.0",
+    "dsh-taiwind": "^0.4.2"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
