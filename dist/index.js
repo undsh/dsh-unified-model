@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { detach } from "dsh-detach";
 import { Buffer } from "node:buffer";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import process from "node:process";
@@ -310,6 +311,7 @@ function createUnifiedModelHandler(ctx) {
 //#region src/index.ts
 const inject = ["webServer"];
 function apply(ctx) {
+	detach(ctx);
 	ctx.effect(() => ctx.webServer.register({
 		kind: "prefix",
 		path: "/api/unified-model",
