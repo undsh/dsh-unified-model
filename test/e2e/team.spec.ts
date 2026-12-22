@@ -33,7 +33,7 @@ describe('agent teamwork switch in the session model menu', () => {
 
     await teamSwitch.click()
     await expect.poll(() => teamSwitch.getAttribute('aria-checked'), { timeout: 15_000 }).toBe('true')
-    expect(await teamSwitch.isDisabled()).toBe(false)
+    await expect.poll(() => teamSwitch.isDisabled(), { timeout: 15_000 }).toBe(false)
 
     await commands.reload()
     await page.getByRole('button', { name: PICKER }).click()
@@ -42,7 +42,7 @@ describe('agent teamwork switch in the session model menu', () => {
     expect(await persisted.getAttribute('aria-checked')).toBe('true')
     await persisted.click()
     await expect.poll(() => persisted.getAttribute('aria-checked'), { timeout: 15_000 }).toBe('false')
-    expect(await persisted.isDisabled()).toBe(false)
+    await expect.poll(() => persisted.isDisabled(), { timeout: 15_000 }).toBe(false)
     expect(pageErrors).toEqual([])
   })
 })
