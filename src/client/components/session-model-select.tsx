@@ -9,10 +9,10 @@ import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ModelMenu } from '@/client/components/model-menu'
-import { EMPTY_CATALOG } from '@/client/host-model'
+import { EMPTY_CATALOG, useStartupDefault } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
-import { sessionPickerStatus, useSessionRuntime } from '@/client/session-runtime'
+import { sessionPickerStatus, sessionRuntime, teamAction } from '@/client/session-runtime'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -26,12 +26,12 @@ interface SessionSource {
   directory: ModelDirectory
 }
 
-function LoadingPicker({ triggerVariant, locale, className, variant }: ModelMenuProps): ReactNode {
-  return <ModelMenu catalog={EMPTY_CATALOG} triggerVariant={triggerVariant ?? 'composer'} locale={locale} className={className} variant={variant} loading disabled />
+function LoadingPicker({ triggerVariant, locale, className, variant, value, catalog }: ModelMenuProps): ReactNode {
+  return <ModelMenu catalog={catalog ?? EMPTY_CATALOG} value={value} triggerVariant={triggerVariant ?? 'composer'} locale={locale} className={className} variant={variant} loading disabled />
 }
 
 export function SessionModelSelect({ session, ...props }: ModelMenuProps & { session: string }): ReactNode {
-  const runtime = useSessionRuntime()
+  const runtime = sessionRuntime.useCurrent()
   if (!runtime)
     return <LoadingPicker {...props} />
   return <SessionPicker {...props} runtime={runtime} sessionId={SessionId(session)} />
@@ -105,6 +105,7 @@ function SessionModelSeat({
   ...props
 }: SessionSource & ModelMenuProps): ReactNode {
   const { sessionId, session } = binding
+  const setTeamMode = teamAction.useCurrent()
   const state = useSyncExternalStore(directory.store.subscribe, directory.store.getSnapshot)
   const preferences = useUnifiedModelPreferences()
   const locale = detectLocale(props.locale ?? 'auto')
@@ -130,7 +131,15 @@ function SessionModelSeat({
   const [confirmingDisable, setConfirmingDisable] = useState(false)
 
   const [pending, setPending] = useState<ModelSelectionValue | null>(null)
-  const current = state.current
+  const selectionSource = session.projections.faceOf('modelSelection')
+  const selection = useSyncExternalStore(selectionSource.subscribe, selectionSource.getSnapshot)
+  const next = selection && typeof selection === 'object' && 'next' in selection ? selection.next : undefined
+  const resolving = state.status === 'loading' || state.status === 'idle'
+  const startupDefault = useStartupDefault(resolving && !state.current && !props.value && selection != null && next == null && !runtime.sessions.subagentAddress(sessionId))
+  const saved = next && typeof next === 'object' && 'provider' in next && typeof next.provider === 'string' && 'model' in next && typeof next.model === 'string'
+    ? { provider: next.provider, model: next.model }
+    : undefined
+  const current = state.current ?? (resolving ? saved ?? props.value ?? startupDefault : undefined)
   const value = current && props.value?.provider === current.provider && props.value.model === current.model
     ? { ...current, group: props.value.group }
     : current
@@ -155,9 +164,11 @@ function SessionModelSeat({
   }
 
   const submitTeamMode = (enabled: boolean, closeConfirmation = false): void => {
+    if (!setTeamMode)
+      return
     setTeamError(null)
     setTeamPending(true)
-    void runtime.setTeamMode(sessionId, enabled).then((result) => {
+    void setTeamMode(sessionId, enabled).then((result) => {
       if (result.ok) {
         if (closeConfirmation)
           setConfirmingDisable(false)
@@ -172,11 +183,10 @@ function SessionModelSeat({
   const team: ModelSelectTeam | undefined = teamMode && typeof teamMode === 'object' && 'enabled' in teamMode && typeof teamMode.enabled === 'boolean' && !runtime.sessions.subagentAddress(sessionId)
     ? {
         enabled: teamMode.enabled,
-        disabled: props.disabled || teamPending,
+        disabled: !setTeamMode || props.disabled || teamPending,
         error: teamError,
         onToggle: (enabled) => {
           setTeamError(null)
-          const selection = session.projections.faceOf('modelSelection').getSnapshot()
           if (!enabled && selection && typeof selection === 'object' && 'lastUsed' in selection && selection.lastUsed != null) {
             setConfirmingDisable(true)
             return true
@@ -216,7 +226,7 @@ function SessionModelSeat({
         footer={(
           <>
             <Button variant="outline" disabled={teamPending} data-modal-autofocus onClick={() => { setConfirmingDisable(false) }}>{t('teamDisableCancel')}</Button>
-            <Button variant="primary" disabled={teamPending} onClick={() => { submitTeamMode(false, true) }}>{t('teamDisableConfirm')}</Button>
+            <Button variant="primary" disabled={!setTeamMode || teamPending} onClick={() => { submitTeamMode(false, true) }}>{t('teamDisableConfirm')}</Button>
           </>
         )}
       >

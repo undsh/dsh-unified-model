@@ -98,6 +98,29 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+export function useStartupDefault(enabled: boolean): ModelSelectionValue | undefined {
+  const [selection, setSelection] = useState<ModelSelectionValue>()
+  // keep:effect Cancel the lightweight default lookup once the session directory is ready.
+  useEffect(() => {
+    if (!enabled)
+      return
+    const controller = new AbortController()
+    const { signal } = controller
+    void fetchJson<{ selection: ModelSelectionValue }>('/api/unified-model/default', { signal }).then((result) => {
+      if (!signal.aborted)
+        setSelection(result.selection)
+    }, () => {
+      if (!signal.aborted)
+        setSelection(undefined)
+    })
+    return () => {
+      controller.abort()
+      setSelection(undefined)
+    }
+  }, [enabled])
+  return enabled ? selection : undefined
+}
+
 /** Refresh the cached DSH host model catalog and optionally the host default selection. */
 export async function refreshHostModelData(includeDefault: boolean): Promise<void> {
   if (inflightLoad !== null)

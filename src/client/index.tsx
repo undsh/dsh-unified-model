@@ -10,7 +10,7 @@ import { ModelSelect } from '@/client/components/model-select'
 import { shouldTakeOverComposer, subscribeComposer, useComposerEnabled } from '@/client/config'
 import { detectLocale, translate } from '@/client/locale'
 import { subscribePreferences } from '@/client/preferences'
-import { bindSessionRuntime } from '@/client/session-runtime'
+import { sessionRuntime, teamAction } from '@/client/session-runtime'
 import { UnifiedModelSettingsSection } from '@/client/slots/settings-section'
 
 export * from '@/component'
@@ -62,12 +62,15 @@ export function apply(ctx: Context): void {
       ))
   }
 
-  ctx.inject(['slots', 'sessions', 'modelDirectories', 'remote', 'remote.agentTeams'], (scope: Context) => {
+  ctx.inject(['remote', 'remote.agentTeams'], (scope: Context) => {
     const agentTeams = scope.remote.agentTeams
-    scope.effect(() => bindSessionRuntime({
+    scope.effect(() => teamAction.bind(async (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled)))
+  })
+
+  ctx.inject(['slots', 'sessions', 'modelDirectories'], (scope: Context) => {
+    scope.effect(() => sessionRuntime.bind({
       sessions: scope.sessions,
       models: scope.modelDirectories,
-      setTeamMode: async (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled),
     }))
 
     const COMPOSER_SLOT = 'conversation.input.model'

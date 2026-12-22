@@ -930,17 +930,17 @@ let snapshot = {
 	error: null,
 	saving: null
 };
-const listeners$3 = /* @__PURE__ */ new Set();
+const listeners$2 = /* @__PURE__ */ new Set();
 let inflightLoad = null;
 let inflightMetadata = null;
 function publish(next) {
 	snapshot = next;
-	for (const listener of listeners$3) listener();
+	for (const listener of listeners$2) listener();
 }
-function subscribe$1(listener) {
-	listeners$3.add(listener);
+function subscribe(listener) {
+	listeners$2.add(listener);
 	return () => {
-		listeners$3.delete(listener);
+		listeners$2.delete(listener);
 	};
 }
 async function fetchJson(url, init) {
@@ -962,6 +962,24 @@ async function fetchJson(url, init) {
 		throw new Error(message);
 	}
 	return response.json();
+}
+function useStartupDefault(enabled) {
+	const [selection, setSelection] = useState();
+	useEffect(() => {
+		if (!enabled) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		fetchJson("/api/unified-model/default", { signal }).then((result) => {
+			if (!signal.aborted) setSelection(result.selection);
+		}, () => {
+			if (!signal.aborted) setSelection(void 0);
+		});
+		return () => {
+			controller.abort();
+			setSelection(void 0);
+		};
+	}, [enabled]);
+	return enabled ? selection : void 0;
 }
 /** Refresh the cached DSH host model catalog and optionally the host default selection. */
 async function refreshHostModelData(includeDefault) {
@@ -1056,7 +1074,7 @@ async function refreshHostModelMetadata() {
 }
 /** Subscribe to host-served `@earendil-works/pi-ai` display metadata when no custom table is passed. */
 function useHostModelMetadata(enabled) {
-	const state = useSyncExternalStore(subscribe$1, () => snapshot, () => snapshot);
+	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 	useEffect(() => {
 		if (!enabled || state.metadata !== null) return;
 		refreshHostModelMetadata();
@@ -1065,7 +1083,7 @@ function useHostModelMetadata(enabled) {
 }
 /** Subscribe to DSH host model catalog and default selection state. */
 function useHostModelState(enabledCatalog, enabledDefault) {
-	const state = useSyncExternalStore(subscribe$1, () => snapshot, () => snapshot);
+	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 	const [requested, setRequested] = useState(false);
 	useEffect(() => {
 		if (!enabledCatalog && !enabledDefault) return;
@@ -1273,7 +1291,7 @@ const DEFAULT_PREFERENCES = {
 		effect: "flow"
 	}
 };
-const listeners$2 = /* @__PURE__ */ new Set();
+const listeners$1 = /* @__PURE__ */ new Set();
 let cached = null;
 function readStorage() {
 	if (typeof window === "undefined" || typeof window.localStorage === "undefined") return DEFAULT_PREFERENCES;
@@ -1303,7 +1321,7 @@ function setPreferences(next) {
 	if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") try {
 		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
 	} catch {}
-	for (const listener of listeners$2) listener();
+	for (const listener of listeners$1) listener();
 }
 /** Update unified-model preferences using an immutable updater callback. */
 function updatePreferences(updater) {
@@ -1314,9 +1332,9 @@ function resetPreferences() {
 	setPreferences(DEFAULT_PREFERENCES);
 }
 function subscribePreferences(listener) {
-	listeners$2.add(listener);
+	listeners$1.add(listener);
 	return () => {
-		listeners$2.delete(listener);
+		listeners$1.delete(listener);
 	};
 }
 /** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
@@ -3126,22 +3144,43 @@ function sessionPickerStatus({ phase, listed, binding, mode }) {
 	if (listed || binding === "live") return "available";
 	return phase === "pending" ? "loading" : "unavailable";
 }
-let runtime;
-const listeners$1 = /* @__PURE__ */ new Set();
-function subscribe(listener) {
-	listeners$1.add(listener);
-	return () => {
-		listeners$1.delete(listener);
+function bindings() {
+	const active = [];
+	const listeners = /* @__PURE__ */ new Set();
+	const snapshot = () => active.at(-1);
+	function notify() {
+		for (const listener of listeners) listener();
+	}
+	function subscribe(listener) {
+		listeners.add(listener);
+		return () => {
+			listeners.delete(listener);
+		};
+	}
+	return {
+		bind(value) {
+			active.push(value);
+			notify();
+			return () => {
+				const index = active.indexOf(value);
+				if (index < 0) return;
+				active.splice(index, 1);
+				notify();
+			};
+		},
+		useCurrent() {
+			return useSyncExternalStore(subscribe, snapshot, () => void 0);
+		}
 	};
 }
-function useSessionRuntime() {
-	return useSyncExternalStore(subscribe, () => runtime, () => void 0);
-}
+const sessionRuntime = bindings();
+const teamAction = bindings();
 //#endregion
 //#region src/client/components/session-model-select.tsx
-function LoadingPicker({ triggerVariant, locale, className, variant }) {
+function LoadingPicker({ triggerVariant, locale, className, variant, value, catalog }) {
 	return /* @__PURE__ */ jsx(ModelMenu, {
-		catalog: EMPTY_CATALOG,
+		catalog: catalog ?? EMPTY_CATALOG,
+		value,
 		triggerVariant: triggerVariant ?? "composer",
 		locale,
 		className,
@@ -3151,7 +3190,7 @@ function LoadingPicker({ triggerVariant, locale, className, variant }) {
 	});
 }
 function SessionModelSelect({ session, ...props }) {
-	const runtime = useSessionRuntime();
+	const runtime = sessionRuntime.useCurrent();
 	if (!runtime) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
 	return /* @__PURE__ */ jsx(SessionPicker, {
 		...props,
@@ -3229,6 +3268,7 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 }
 function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	const { sessionId, session } = binding;
+	const setTeamMode = teamAction.useCurrent();
 	const state = useSyncExternalStore(directory.store.subscribe, directory.store.getSnapshot);
 	const preferences = useUnifiedModelPreferences();
 	const locale = detectLocale(props.locale ?? "auto");
@@ -3247,7 +3287,16 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	const [teamError, setTeamError] = useState(null);
 	const [confirmingDisable, setConfirmingDisable] = useState(false);
 	const [pending, setPending] = useState(null);
-	const current = state.current;
+	const selectionSource = session.projections.faceOf("modelSelection");
+	const selection = useSyncExternalStore(selectionSource.subscribe, selectionSource.getSnapshot);
+	const next = selection && typeof selection === "object" && "next" in selection ? selection.next : void 0;
+	const resolving = state.status === "loading" || state.status === "idle";
+	const startupDefault = useStartupDefault(resolving && !state.current && !props.value && selection != null && next == null && !runtime.sessions.subagentAddress(sessionId));
+	const saved = next && typeof next === "object" && "provider" in next && typeof next.provider === "string" && "model" in next && typeof next.model === "string" ? {
+		provider: next.provider,
+		model: next.model
+	} : void 0;
+	const current = state.current ?? (resolving ? saved ?? props.value ?? startupDefault : void 0);
 	const value = current && props.value?.provider === current.provider && props.value.model === current.model ? {
 		...current,
 		group: props.value.group
@@ -3267,9 +3316,10 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 		}
 	}
 	const submitTeamMode = (enabled, closeConfirmation = false) => {
+		if (!setTeamMode) return;
 		setTeamError(null);
 		setTeamPending(true);
-		runtime.setTeamMode(sessionId, enabled).then((result) => {
+		setTeamMode(sessionId, enabled).then((result) => {
 			if (result.ok) {
 				if (closeConfirmation) setConfirmingDisable(false);
 				return;
@@ -3283,11 +3333,10 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	};
 	const team = teamMode && typeof teamMode === "object" && "enabled" in teamMode && typeof teamMode.enabled === "boolean" && !runtime.sessions.subagentAddress(sessionId) ? {
 		enabled: teamMode.enabled,
-		disabled: props.disabled || teamPending,
+		disabled: !setTeamMode || props.disabled || teamPending,
 		error: teamError,
 		onToggle: (enabled) => {
 			setTeamError(null);
-			const selection = session.projections.faceOf("modelSelection").getSnapshot();
 			if (!enabled && selection && typeof selection === "object" && "lastUsed" in selection && selection.lastUsed != null) {
 				setConfirmingDisable(true);
 				return true;
@@ -3331,7 +3380,7 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 			children: t("teamDisableCancel")
 		}), /* @__PURE__ */ jsx(Button, {
 			variant: "primary",
-			disabled: teamPending,
+			disabled: !setTeamMode || teamPending,
 			onClick: () => {
 				submitTeamMode(false, true);
 			},

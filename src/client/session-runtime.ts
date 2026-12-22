@@ -7,8 +7,9 @@ import { useSyncExternalStore } from 'react'
 export interface SessionRuntime {
   sessions: ISessions
   models: ModelDirectoryResolver
-  setTeamMode: (sessionId: SessionId, enabled: boolean) => Promise<RemoteResult<void>>
 }
+
+type TeamAction = (sessionId: SessionId, enabled: boolean) => Promise<RemoteResult<void>>
 
 interface PickerTarget {
   phase: SessionListPhase
@@ -25,30 +26,37 @@ export function sessionPickerStatus({ phase, listed, binding, mode }: PickerTarg
   return phase === 'pending' ? 'loading' : 'unavailable'
 }
 
-let runtime: SessionRuntime | undefined
-const listeners = new Set<() => void>()
-
-function publish(next: SessionRuntime | undefined): void {
-  runtime = next
-  for (const listener of listeners)
-    listener()
-}
-
-export function bindSessionRuntime(next: SessionRuntime): () => void {
-  publish(next)
-  return () => {
-    if (runtime === next)
-      publish(undefined)
+function bindings<T>() {
+  const active: T[] = []
+  const listeners = new Set<() => void>()
+  const snapshot = () => active.at(-1)
+  function notify() {
+    for (const listener of listeners)
+      listener()
+  }
+  function subscribe(listener: () => void) {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+  return {
+    bind(value: T) {
+      active.push(value)
+      notify()
+      return () => {
+        const index = active.indexOf(value)
+        if (index < 0)
+          return
+        active.splice(index, 1)
+        notify()
+      }
+    },
+    useCurrent() {
+      return useSyncExternalStore(subscribe, snapshot, () => undefined)
+    },
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export function useSessionRuntime(): SessionRuntime | undefined {
-  return useSyncExternalStore(subscribe, () => runtime, () => undefined)
-}
+export const sessionRuntime = bindings<SessionRuntime>()
+export const teamAction = bindings<TeamAction>()
