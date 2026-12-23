@@ -39,13 +39,18 @@ export function SessionModelSelect({ session, ...props }: ModelMenuProps & { ses
 
 function SessionPicker({ runtime, sessionId, ...props }: ModelMenuProps & { runtime: SessionRuntime, sessionId: SessionId }): ReactNode {
   const { sessions, models } = runtime
+  const refs = sessions.retainInfo(sessionId)
+  const binding = useSyncExternalStore(refs.subscribe, () => sessions.binding(sessionId))
+  const removed = useSyncExternalStore(
+    listener => binding ? binding.session.subscribe(listener) : refs.subscribe(listener),
+    () => binding?.session.getSnapshot().removed,
+  )
   const status = useSyncExternalStore(sessions.list.subscribe, () => {
     const { byId, phase } = sessions.list.getSnapshot()
-    const snapshot = sessions.binding(sessionId)?.session.getSnapshot()
     return sessionPickerStatus({
       phase,
       listed: Object.hasOwn(byId, sessionId),
-      binding: snapshot && (snapshot.removed ? 'removed' : 'live'),
+      binding: binding && (removed ? 'removed' : 'live'),
       mode: sessions.subagentAddress(sessionId)?.mode,
     })
   })
@@ -75,12 +80,18 @@ function SessionPicker({ runtime, sessionId, ...props }: ModelMenuProps & { runt
       fail(reason)
       return
     }
+    const retained = reference.binding
+    const unsubscribe = refs.subscribe(() => {
+      if (sessions.binding(sessionId) !== retained)
+        setAttempt(n => n + 1)
+    })
     return () => {
+      unsubscribe()
       controller.abort()
       reference.release()
       setSource(undefined)
     }
-  }, [runtime, sessions, models, sessionId, status, attempt])
+  }, [runtime, sessions, models, sessionId, status, attempt, refs])
 
   if (status === 'unavailable')
     return null
@@ -93,9 +104,9 @@ function SessionPicker({ runtime, sessionId, ...props }: ModelMenuProps & { runt
       </Button>
     )
   }
-  if (!source || source.runtime !== runtime || source.binding.sessionId !== sessionId)
+  if (!source || source.runtime !== runtime || source.binding !== binding)
     return <LoadingPicker {...props} />
-  return <SessionModelSeat {...source} {...props} />
+  return <SessionModelSeat key={attempt} {...source} {...props} />
 }
 
 function SessionModelSeat({

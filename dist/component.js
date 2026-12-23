@@ -3173,8 +3173,14 @@ function bindings() {
 		}
 	};
 }
-const sessionRuntime = bindings();
-const teamAction = bindings();
+function createRegistry() {
+	return {
+		sessionRuntime: bindings(),
+		teamAction: bindings()
+	};
+}
+const registryKey = Symbol.for("dsh-unified-model:session-bindings:v1");
+const { sessionRuntime, teamAction } = typeof window === "undefined" ? createRegistry() : window[registryKey] ??= createRegistry();
 //#endregion
 //#region src/client/components/session-model-select.tsx
 function LoadingPicker({ triggerVariant, locale, className, variant, value, catalog }) {
@@ -3200,13 +3206,15 @@ function SessionModelSelect({ session, ...props }) {
 }
 function SessionPicker({ runtime, sessionId, ...props }) {
 	const { sessions, models } = runtime;
+	const refs = sessions.retainInfo(sessionId);
+	const binding = useSyncExternalStore(refs.subscribe, () => sessions.binding(sessionId));
+	const removed = useSyncExternalStore((listener) => binding ? binding.session.subscribe(listener) : refs.subscribe(listener), () => binding?.session.getSnapshot().removed);
 	const status = useSyncExternalStore(sessions.list.subscribe, () => {
 		const { byId, phase } = sessions.list.getSnapshot();
-		const snapshot = sessions.binding(sessionId)?.session.getSnapshot();
 		return sessionPickerStatus({
 			phase,
 			listed: Object.hasOwn(byId, sessionId),
-			binding: snapshot && (snapshot.removed ? "removed" : "live"),
+			binding: binding && (removed ? "removed" : "live"),
 			mode: sessions.subagentAddress(sessionId)?.mode
 		});
 	});
@@ -3238,7 +3246,12 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 			fail(reason);
 			return;
 		}
+		const retained = reference.binding;
+		const unsubscribe = refs.subscribe(() => {
+			if (sessions.binding(sessionId) !== retained) setAttempt((n) => n + 1);
+		});
 		return () => {
+			unsubscribe();
 			controller.abort();
 			reference.release();
 			setSource(void 0);
@@ -3249,7 +3262,8 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 		models,
 		sessionId,
 		status,
-		attempt
+		attempt,
+		refs
 	]);
 	if (status === "unavailable") return null;
 	if (status === "loading") return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
@@ -3260,11 +3274,11 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 		onClick: () => setAttempt((n) => n + 1),
 		children: translate(detectLocale(props.locale ?? "auto"), "retry")
 	});
-	if (!source || source.runtime !== runtime || source.binding.sessionId !== sessionId) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
+	if (!source || source.runtime !== runtime || source.binding !== binding) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
 	return /* @__PURE__ */ jsx(SessionModelSeat, {
 		...source,
 		...props
-	});
+	}, attempt);
 }
 function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	const { sessionId, session } = binding;

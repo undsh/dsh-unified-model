@@ -58,5 +58,17 @@ function bindings<T>() {
   }
 }
 
-export const sessionRuntime = bindings<SessionRuntime>()
-export const teamAction = bindings<TeamAction>()
+function createRegistry() {
+  return { sessionRuntime: bindings<SessionRuntime>(), teamAction: bindings<TeamAction>() }
+}
+
+const registryKey = Symbol.for('dsh-unified-model:session-bindings:v1')
+
+declare global {
+  interface Window {
+    [registryKey]?: ReturnType<typeof createRegistry>
+  }
+}
+
+const registry = typeof window === 'undefined' ? createRegistry() : window[registryKey] ??= createRegistry()
+export const { sessionRuntime, teamAction } = registry
