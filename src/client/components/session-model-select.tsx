@@ -12,7 +12,7 @@ import { ModelMenu } from '@/client/components/model-menu'
 import { EMPTY_CATALOG, useStartupDefault } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
-import { sessionLoadingStage, sessionPickerStatus, sessionRuntime, teamAction } from '@/client/session-runtime'
+import { sessionLoadingStage, sessionPickerStatus, sessionRuntime, sessionSelection, teamAction } from '@/client/session-runtime'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -165,10 +165,7 @@ function SessionModelSeat({ source, ...props }: ModelMenuProps & { source: Sessi
   const loadingStage = state ? sessionLoadingStage(resolving, state.groups.length > 0, selection !== undefined, !!props.loading) : 'session'
   const rootSession = source && !source.runtime.sessions.subagentAddress(source.binding.sessionId)
   const startupDefault = useStartupDefault(!!rootSession && resolving && !state?.current && !props.value && selection != null && next == null)
-  const saved = next && typeof next === 'object' && 'provider' in next && typeof next.provider === 'string' && 'model' in next && typeof next.model === 'string'
-    ? { provider: next.provider, model: next.model }
-    : undefined
-  const current = state?.current ?? (resolving ? saved ?? props.value ?? startupDefault : undefined)
+  const current = sessionSelection(next, state?.current, resolving) ?? (resolving ? props.value ?? startupDefault : undefined)
   const value = current && props.value?.provider === current.provider && props.value.model === current.model
     ? { ...current, group: props.value.group }
     : current

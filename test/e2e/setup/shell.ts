@@ -191,6 +191,7 @@ export async function launchShell(): Promise<ShellScaffold> {
         models:
           - id: deepseek-flash
             name: DeepSeek V4.1 Flash
+            reasoningEfforts: {minimal: minimal, low: low, medium: medium, high: high, max: max}
           - id: gpt-5.4
             name: GPT-5.4
             reasoningEfforts: {low: low, high: high}

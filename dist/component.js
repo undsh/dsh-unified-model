@@ -2843,6 +2843,11 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							role: "alert",
 							children: team.error
 						}),
+						error && /* @__PURE__ */ jsx("div", {
+							role: "alert",
+							className: "px-2 py-1 text-xs text-(--dsw-alias-state-error-primary) break-words",
+							children: error
+						}),
 						reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
 							label: t("menuEffort"),
 							options: effortChoices,
@@ -3113,9 +3118,13 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 					hidden: !submenu,
 					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto"
 				}),
-				pane === "effort" && /* @__PURE__ */ jsx("div", {
+				pane === "effort" && /* @__PURE__ */ jsxs("div", {
 					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
-					children: effortChoices.length === 0 ? /* @__PURE__ */ jsx("div", {
+					children: [error && /* @__PURE__ */ jsx("div", {
+						role: "alert",
+						className: "px-2 py-1 text-xs text-(--dsw-alias-state-error-primary) break-words",
+						children: error
+					}), effortChoices.length === 0 ? /* @__PURE__ */ jsx("div", {
 						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
 						children: t("emptyEfforts")
 					}) : effortChoices.map((level) => /* @__PURE__ */ jsxs("button", {
@@ -3138,7 +3147,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
 							children: pending !== null && pending.provider === current?.provider && pending.model === current.model && pending.reasoningEffort === level.effort ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : effectiveEffort === level.effort ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
 						})]
-					}, level.key))
+					}, level.key))]
 				})
 			]
 		}), document.body)]
@@ -3187,6 +3196,14 @@ function sessionPickerStatus({ phase, listed, binding, mode }) {
 function sessionLoadingStage(resolving, hasGroups, hasSelectionSnapshot, externalLoading) {
 	if (resolving) return hasGroups && !hasSelectionSnapshot ? "session" : "catalog";
 	return externalLoading ? "groups" : void 0;
+}
+function sessionSelection(next, current, resolving) {
+	if (resolving && next && typeof next === "object" && "provider" in next && typeof next.provider === "string" && "model" in next && typeof next.model === "string") return {
+		provider: next.provider,
+		model: next.model,
+		..."reasoningEffort" in next && typeof next.reasoningEffort === "string" ? { reasoningEffort: next.reasoningEffort } : {}
+	};
+	return current;
 }
 function bindings() {
 	const active = [];
@@ -3358,11 +3375,7 @@ function SessionModelSeat({ source, ...props }) {
 	const loadingStage = state ? sessionLoadingStage(resolving, state.groups.length > 0, selection !== void 0, !!props.loading) : "session";
 	const rootSession = source && !source.runtime.sessions.subagentAddress(source.binding.sessionId);
 	const startupDefault = useStartupDefault(!!rootSession && resolving && !state?.current && !props.value && selection != null && next == null);
-	const saved = next && typeof next === "object" && "provider" in next && typeof next.provider === "string" && "model" in next && typeof next.model === "string" ? {
-		provider: next.provider,
-		model: next.model
-	} : void 0;
-	const current = state?.current ?? (resolving ? saved ?? props.value ?? startupDefault : void 0);
+	const current = sessionSelection(next, state?.current, resolving) ?? (resolving ? props.value ?? startupDefault : void 0);
 	const value = current && props.value?.provider === current.provider && props.value.model === current.model ? {
 		...current,
 		group: props.value.group

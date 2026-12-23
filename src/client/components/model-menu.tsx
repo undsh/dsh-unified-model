@@ -893,6 +893,7 @@ export function ModelMenu({
                 </div>
               )}
 
+              {error && <div role="alert" className="px-2 py-1 text-xs text-(--dsw-alias-state-error-primary) break-words">{error}</div>}
               {reasoning !== undefined && sliderConfig.enabled && effortChoices.length > 0 && (
                 <ReasoningSlider
                   key={currentModelKey}
@@ -1167,6 +1168,7 @@ export function ModelMenu({
 
           {pane === 'effort' && (
             <div className="scrollable min-h-0 overflow-x-hidden overflow-y-auto">
+              {error && <div role="alert" className="px-2 py-1 text-xs text-(--dsw-alias-state-error-primary) break-words">{error}</div>}
               {effortChoices.length === 0
                 ? <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('emptyEfforts')}</div>
                 : effortChoices.map(level => (

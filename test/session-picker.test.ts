@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { sessionLoadingStage, sessionPickerStatus } from '@/client/session-runtime'
+import { sessionLoadingStage, sessionPickerStatus, sessionSelection } from '@/client/session-runtime'
 
 describe('session model refresh', () => {
+  it('retains max effort during catalog refresh and respects an explicit return to default', () => {
+    const model = { provider: 'magpie', model: 'deepseek-flash' }
+    const maximum = { ...model, reasoningEffort: 'max' }
+    expect(sessionSelection(maximum, null, true)).toEqual(maximum)
+    expect(sessionSelection(maximum, model, true)).toEqual(maximum)
+    expect(sessionSelection(model, maximum, true)).toEqual(model)
+    expect(sessionSelection(undefined, maximum, true)).toEqual(maximum)
+    expect(sessionSelection(model, maximum, false)).toEqual(maximum)
+  })
+
   it('distinguishes the initial catalog, session sync, and outstanding provider groups', () => {
     expect(sessionLoadingStage(true, false, false, true)).toBe('catalog')
     expect(sessionLoadingStage(true, true, false, true)).toBe('session')

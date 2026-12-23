@@ -2,6 +2,7 @@ import type { ISessions, SessionListPhase, SessionSnapshot } from '@deepseek-ai/
 import type { ModelDirectoryResolver } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { ModelSelectionValue } from '@/client/host-model'
 import { useSyncExternalStore } from 'react'
 
 export interface SessionRuntime {
@@ -30,6 +31,17 @@ export function sessionLoadingStage(resolving: boolean, hasGroups: boolean, hasS
   if (resolving)
     return hasGroups && !hasSelectionSnapshot ? 'session' : 'catalog'
   return externalLoading ? 'groups' : undefined
+}
+
+export function sessionSelection(next: unknown, current: ModelSelectionValue | null | undefined, resolving: boolean) {
+  if (resolving && next && typeof next === 'object' && 'provider' in next && typeof next.provider === 'string' && 'model' in next && typeof next.model === 'string') {
+    return {
+      provider: next.provider,
+      model: next.model,
+      ...('reasoningEffort' in next && typeof next.reasoningEffort === 'string' ? { reasoningEffort: next.reasoningEffort } : {}),
+    }
+  }
+  return current
 }
 
 function bindings<T>() {
