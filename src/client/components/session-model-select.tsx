@@ -165,7 +165,7 @@ function SessionModelSeat({ source, ...props }: ModelMenuProps & { source: Sessi
   const loadingStage = state ? sessionLoadingStage(resolving, state.groups.length > 0, selection !== undefined, !!props.loading) : 'session'
   const rootSession = source && !source.runtime.sessions.subagentAddress(source.binding.sessionId)
   const startupDefault = useStartupDefault(!!rootSession && resolving && !state?.current && !props.value && selection != null && next == null)
-  const current = sessionSelection(next, state?.current, resolving) ?? (resolving ? props.value ?? startupDefault : undefined)
+  const current = sessionSelection(next, state?.current, resolving || state?.status === 'selecting') ?? (resolving ? props.value ?? startupDefault : undefined)
   const value = current && props.value?.provider === current.provider && props.value.model === current.model
     ? { ...current, group: props.value.group }
     : current

@@ -3375,7 +3375,7 @@ function SessionModelSeat({ source, ...props }) {
 	const loadingStage = state ? sessionLoadingStage(resolving, state.groups.length > 0, selection !== void 0, !!props.loading) : "session";
 	const rootSession = source && !source.runtime.sessions.subagentAddress(source.binding.sessionId);
 	const startupDefault = useStartupDefault(!!rootSession && resolving && !state?.current && !props.value && selection != null && next == null);
-	const current = sessionSelection(next, state?.current, resolving) ?? (resolving ? props.value ?? startupDefault : void 0);
+	const current = sessionSelection(next, state?.current, resolving || state?.status === "selecting") ?? (resolving ? props.value ?? startupDefault : void 0);
 	const value = current && props.value?.provider === current.provider && props.value.model === current.model ? {
 		...current,
 		group: props.value.group

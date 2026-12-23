@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { sessionLoadingStage, sessionPickerStatus, sessionSelection } from '@/client/session-runtime'
 
 describe('session model refresh', () => {
+  it('uses the new session model instead of a retained catalog selection during a switch', () => {
+    const previous = { provider: 'a', model: 'gpt-6.3-astra' }
+    const selected = { provider: 'b', model: 'deepseek-flash', reasoningEffort: 'max' }
+    expect(sessionSelection(selected, previous, true)).toEqual(selected)
+  })
+
   it('retains max effort during catalog refresh and respects an explicit return to default', () => {
     const model = { provider: 'magpie', model: 'deepseek-flash' }
     const maximum = { ...model, reasoningEffort: 'max' }
