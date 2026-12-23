@@ -165,6 +165,7 @@ export function ModelMenu({
   disabled = false,
   loading: loadingProp = false,
   loadingStage = 'catalog',
+  awaitingSession = false,
   error: errorProp = null,
   onReload: onReloadProp,
   onChange: onChangeProp,
@@ -183,7 +184,7 @@ export function ModelMenu({
   triggerVariant = 'button',
   locale: localeProp = 'auto',
   className,
-}: ModelMenuProps & { loadingStage?: LoadingStage }): ReactNode {
+}: ModelMenuProps & { loadingStage?: LoadingStage, awaitingSession?: boolean }): ReactNode {
   const resolvedLocale = detectLocale(localeProp)
   const isZh = resolvedLocale === 'zh'
   const t = (key: UnifiedLocaleKey, params?: Record<string, string | number>): string =>
@@ -292,7 +293,7 @@ export function ModelMenu({
     })
   }, [mergedModels])
 
-  const showSearch = mergedModels.length > 4
+  const showSearch = mergedModels.length > 4 || loading || query !== ''
   const filteredDecorated = useMemo(
     () => rankByName(decoratedModels, showSearch ? query : ''),
     [decoratedModels, query, showSearch],
@@ -354,6 +355,7 @@ export function ModelMenu({
       ], [reasoning, resolvedLocale])
 
   const busy = pending !== null
+  const cannotSave = busy || disabled || awaitingSession
   const paneFocus = useRef<FocusIntent | null>(null)
   const previousShowSearch = useRef(showSearch)
   const activeMenu = () => typeof pane === 'object' ? extraTarget?.querySelector<HTMLElement>('[role="group"]:not([hidden])') : menuRef.current
@@ -535,6 +537,8 @@ export function ModelMenu({
   }
 
   const submit = (selection: ModelSelectionValue, shouldClose = true): void => {
+    if (cannotSave)
+      return
     if (shouldClose) {
       setSelectionFocus(true)
       triggerRef.current?.focus()
@@ -802,7 +806,7 @@ export function ModelMenu({
           } as CSSProperties}
           role={pane === 'model' || pane === 'provider' ? 'group' : 'menu'}
           aria-label={t('menuAria')}
-          aria-busy={loading || busy}
+          aria-busy={busy}
         >
           {(pane === 'root' || submenu) && (
             <div hidden={!!submenu} className={submenu ? undefined : 'contents [&>*]:shrink-0'}>
@@ -897,7 +901,7 @@ export function ModelMenu({
                   value={pending !== null && pending.provider === current?.provider && pending.model === current.model
                     ? pending.reasoningEffort ?? reasoning.defaultEffort
                     : effectiveEffort}
-                  disabled={busy}
+                  disabled={cannotSave}
                   config={sliderConfig}
                   onCommit={(effort) => { chooseEffort(effort, sliderConfig.closeOnCommit) }}
                 />
@@ -1112,7 +1116,7 @@ export function ModelMenu({
                             className="box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
                             key={JSON.stringify([provider.id, variant.model.id, group])}
                             title={variant.model.name}
-                            disabled={busy}
+                            disabled={cannotSave}
                             onClick={() => {
                               choose({
                                 provider: provider.id,
@@ -1173,7 +1177,7 @@ export function ModelMenu({
                       aria-checked={effectiveEffort === level.effort}
                       className="box-border flex min-h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
                       key={level.key}
-                      disabled={busy}
+                      disabled={cannotSave}
                       onClick={() => { chooseEffort(level.effort, true) }}
                     >
                       <span className="flex min-w-0 flex-1 flex-col">

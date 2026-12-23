@@ -2230,7 +2230,7 @@ function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, loadingStage = "catalog", error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, renderTag, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, loadingStage = "catalog", awaitingSession = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, renderTag, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -2327,7 +2327,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 			};
 		});
 	}, [mergedModels]);
-	const showSearch = mergedModels.length > 4;
+	const showSearch = mergedModels.length > 4 || loading || query !== "";
 	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query : ""), [
 		decoratedModels,
 		query,
@@ -2373,6 +2373,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		label: resolveEffortLabel(effort, resolvedLocale)
 	}))], [reasoning, resolvedLocale]);
 	const busy = pending !== null;
+	const cannotSave = busy || disabled || awaitingSession;
 	const paneFocus = useRef(null);
 	const previousShowSearch = useRef(showSearch);
 	const activeMenu = () => typeof pane === "object" ? extraTarget?.querySelector("[role=\"group\"]:not([hidden])") : menuRef.current;
@@ -2527,6 +2528,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		return await onChangeProp(selection) !== false;
 	};
 	const submit = (selection, shouldClose = true) => {
+		if (cannotSave) return;
 		if (shouldClose) {
 			setSelectionFocus(true);
 			triggerRef.current?.focus();
@@ -2744,7 +2746,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 			},
 			role: pane === "model" || pane === "provider" ? "group" : "menu",
 			"aria-label": t("menuAria"),
-			"aria-busy": loading || busy,
+			"aria-busy": busy,
 			children: [
 				(pane === "root" || submenu) && /* @__PURE__ */ jsxs("div", {
 					hidden: !!submenu,
@@ -2845,7 +2847,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							label: t("menuEffort"),
 							options: effortChoices,
 							value: pending !== null && pending.provider === current?.provider && pending.model === current.model ? pending.reasoningEffort ?? reasoning.defaultEffort : effectiveEffort,
-							disabled: busy,
+							disabled: cannotSave,
 							config: sliderConfig,
 							onCommit: (effort) => {
 								chooseEffort(effort, sliderConfig.closeOnCommit);
@@ -3063,7 +3065,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 										"aria-checked": selected,
 										className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
 										title: variant.model.name,
-										disabled: busy,
+										disabled: cannotSave,
 										onClick: () => {
 											choose({
 												provider: provider.id,
@@ -3122,7 +3124,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 						role: "menuitemradio",
 						"aria-checked": effectiveEffort === level.effort,
 						className: "box-border flex min-h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
-						disabled: busy,
+						disabled: cannotSave,
 						onClick: () => {
 							chooseEffort(level.effort, true);
 						},
@@ -3225,33 +3227,18 @@ const registryKey = Symbol.for("dsh-unified-model:session-bindings:v1");
 const { sessionRuntime, teamAction } = typeof window === "undefined" ? createRegistry() : window[registryKey] ??= createRegistry();
 //#endregion
 //#region src/client/components/session-model-select.tsx
-function LoadingPicker({ triggerVariant, locale, className, variant, value, catalog }) {
-	return /* @__PURE__ */ jsx(ModelMenu, {
-		catalog: catalog ?? EMPTY_CATALOG,
-		value,
-		triggerVariant: triggerVariant ?? "composer",
-		locale,
-		className,
-		variant,
-		loading: true,
-		disabled: true
-	});
+function subscribeIdle() {
+	return () => {};
 }
 function SessionModelSelect({ session, ...props }) {
 	const runtime = sessionRuntime.useCurrent();
-	if (!runtime) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
-	return /* @__PURE__ */ jsx(SessionPicker, {
-		...props,
-		runtime,
-		sessionId: SessionId(session)
-	});
-}
-function SessionPicker({ runtime, sessionId, ...props }) {
-	const { sessions, models } = runtime;
-	const refs = sessions.retainInfo(sessionId);
-	const binding = useSyncExternalStore(refs.subscribe, () => sessions.binding(sessionId));
-	const removed = useSyncExternalStore((listener) => binding ? binding.session.subscribe(listener) : refs.subscribe(listener), () => binding?.session.getSnapshot().removed);
-	const status = useSyncExternalStore(sessions.list.subscribe, () => {
+	const sessionId = SessionId(session);
+	const sessions = runtime?.sessions;
+	const refs = sessions?.retainInfo(sessionId);
+	const binding = useSyncExternalStore(refs?.subscribe ?? subscribeIdle, () => sessions?.binding(sessionId));
+	const removed = useSyncExternalStore((listener) => binding ? binding.session.subscribe(listener) : subscribeIdle(), () => binding?.session.getSnapshot().removed);
+	const status = useSyncExternalStore(sessions?.list.subscribe ?? subscribeIdle, () => {
+		if (!sessions) return "loading";
 		const { byId, phase } = sessions.list.getSnapshot();
 		return sessionPickerStatus({
 			phase,
@@ -3264,7 +3251,7 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 	const [error, setError] = useState();
 	const [attempt, setAttempt] = useState(0);
 	useEffect(() => {
-		if (status !== "available") return;
+		if (status !== "available" || !runtime || !sessions || !refs) return;
 		setError(void 0);
 		const controller = new AbortController();
 		const { signal } = controller;
@@ -3280,7 +3267,8 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 			setSource({
 				runtime,
 				binding: reference.binding,
-				directory: models.directoryFor(sessionId)
+				directory: runtime.models.directoryFor(sessionId),
+				signal
 			});
 			reference.ready.catch(fail);
 		} catch (reason) {
@@ -3301,37 +3289,37 @@ function SessionPicker({ runtime, sessionId, ...props }) {
 	}, [
 		runtime,
 		sessions,
-		models,
 		sessionId,
 		status,
 		attempt,
 		refs
 	]);
 	if (status === "unavailable") return null;
-	if (status === "loading") return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
-	if (error !== void 0) return /* @__PURE__ */ jsx(Button, {
+	if (status === "available" && error !== void 0) return /* @__PURE__ */ jsx(Button, {
 		variant: "ghost",
 		disabled: props.disabled,
 		title: error,
 		onClick: () => setAttempt((n) => n + 1),
 		children: translate(detectLocale(props.locale ?? "auto"), "retry")
 	});
-	if (!source || source.runtime !== runtime || source.binding !== binding) return /* @__PURE__ */ jsx(LoadingPicker, { ...props });
+	const active = status === "available" && source && source.runtime === runtime && source.binding === binding ? source : void 0;
 	return /* @__PURE__ */ jsx(SessionModelSeat, {
-		...source,
-		...props
-	}, attempt);
+		...props,
+		source: active
+	});
 }
-function SessionModelSeat({ runtime, binding, directory, ...props }) {
-	const { sessionId, session } = binding;
+function SessionModelSeat({ source, ...props }) {
+	const directory = source?.directory;
+	const session = source?.binding.session;
 	const setTeamMode = teamAction.useCurrent();
-	const state = useSyncExternalStore(directory.store.subscribe, directory.store.getSnapshot);
+	const state = useSyncExternalStore(directory?.store.subscribe ?? subscribeIdle, () => directory?.store.getSnapshot());
 	const preferences = useUnifiedModelPreferences();
 	const locale = detectLocale(props.locale ?? "auto");
 	const t = (key, params) => translate(locale, key, params);
 	const [failure, setFailure] = useState(null);
 	const [reload, setReload] = useState(0);
 	useEffect(() => {
+		if (!directory) return;
 		const status = directory.store.getSnapshot().status;
 		if (!reload && status !== "idle" && status !== "loading") return;
 		let active = true;
@@ -3342,58 +3330,77 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 			active = false;
 		};
 	}, [directory, reload]);
-	const teamSource = session.projections.faceOf("agentTeam");
-	const teamMode = useSyncExternalStore(teamSource.subscribe, teamSource.getSnapshot);
+	const teamSource = session?.projections.faceOf("agentTeam");
+	const teamMode = useSyncExternalStore(teamSource?.subscribe ?? subscribeIdle, () => teamSource?.getSnapshot());
 	const [teamPending, setTeamPending] = useState(false);
 	const [teamError, setTeamError] = useState(null);
 	const [confirmingDisable, setConfirmingDisable] = useState(false);
 	const [pending, setPending] = useState(null);
-	const selectionSource = session.projections.faceOf("modelSelection");
-	const selection = useSyncExternalStore(selectionSource.subscribe, selectionSource.getSnapshot);
+	useEffect(() => {
+		if (!source) return;
+		const reset = () => {
+			setPending(null);
+			setFailure(null);
+			setTeamPending(false);
+			setTeamError(null);
+			setConfirmingDisable(false);
+		};
+		source.signal.addEventListener("abort", reset);
+		return () => {
+			source.signal.removeEventListener("abort", reset);
+			reset();
+		};
+	}, [source]);
+	const selectionSource = session?.projections.faceOf("modelSelection");
+	const selection = useSyncExternalStore(selectionSource?.subscribe ?? subscribeIdle, () => selectionSource?.getSnapshot());
 	const next = selection && typeof selection === "object" && "next" in selection ? selection.next : void 0;
-	const resolving = state.status === "loading" || state.status === "idle";
-	const loadingStage = sessionLoadingStage(resolving, state.groups.length > 0, selection !== void 0, !!props.loading);
-	const startupDefault = useStartupDefault(resolving && !state.current && !props.value && selection != null && next == null && !runtime.sessions.subagentAddress(sessionId));
+	const resolving = !state || state.status === "loading" || state.status === "idle";
+	const loadingStage = state ? sessionLoadingStage(resolving, state.groups.length > 0, selection !== void 0, !!props.loading) : "session";
+	const rootSession = source && !source.runtime.sessions.subagentAddress(source.binding.sessionId);
+	const startupDefault = useStartupDefault(!!rootSession && resolving && !state?.current && !props.value && selection != null && next == null);
 	const saved = next && typeof next === "object" && "provider" in next && typeof next.provider === "string" && "model" in next && typeof next.model === "string" ? {
 		provider: next.provider,
 		model: next.model
 	} : void 0;
-	const current = state.current ?? (resolving ? saved ?? props.value ?? startupDefault : void 0);
+	const current = state?.current ?? (resolving ? saved ?? props.value ?? startupDefault : void 0);
 	const value = current && props.value?.provider === current.provider && props.value.model === current.model ? {
 		...current,
 		group: props.value.group
 	} : current;
 	async function select(selection) {
+		if (!directory || !source || source.signal.aborted || source.runtime.sessions.binding(source.binding.sessionId) !== source.binding) return false;
 		const { group, ...target } = selection;
 		setFailure(null);
 		setPending(selection);
 		try {
 			if (!(group !== void 0 && current?.provider === target.provider && current.model === target.model) && !(await directory.select(target)).ok) return false;
-			return await props.onChange?.(selection) !== false;
+			if (source.signal.aborted) return false;
+			return await props.onChange?.(selection) !== false && !source.signal.aborted;
 		} catch (error) {
-			setFailure(error instanceof Error ? error.message : String(error));
+			if (!source.signal.aborted) setFailure(error instanceof Error ? error.message : String(error));
 			return false;
 		} finally {
-			setPending(null);
+			if (!source.signal.aborted) setPending(null);
 		}
 	}
 	const submitTeamMode = (enabled, closeConfirmation = false) => {
-		if (!setTeamMode) return;
+		if (!setTeamMode || !source || source.signal.aborted) return;
 		setTeamError(null);
 		setTeamPending(true);
-		setTeamMode(sessionId, enabled).then((result) => {
+		setTeamMode(source.binding.sessionId, enabled).then((result) => {
+			if (source.signal.aborted) return;
 			if (result.ok) {
 				if (closeConfirmation) setConfirmingDisable(false);
 				return;
 			}
 			setTeamError(result.error.message);
 		}, (error) => {
-			setTeamError(error instanceof Error ? error.message : String(error));
+			if (!source.signal.aborted) setTeamError(error instanceof Error ? error.message : String(error));
 		}).finally(() => {
-			setTeamPending(false);
+			if (!source.signal.aborted) setTeamPending(false);
 		});
 	};
-	const team = teamMode && typeof teamMode === "object" && "enabled" in teamMode && typeof teamMode.enabled === "boolean" && !runtime.sessions.subagentAddress(sessionId) ? {
+	const team = teamMode && typeof teamMode === "object" && "enabled" in teamMode && typeof teamMode.enabled === "boolean" && rootSession ? {
 		enabled: teamMode.enabled,
 		disabled: !setTeamMode || props.disabled || teamPending,
 		error: teamError,
@@ -3409,15 +3416,16 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	return /* @__PURE__ */ jsxs(Fragment$1, { children: [/* @__PURE__ */ jsx(ModelMenu, {
 		...props,
 		default: false,
-		catalog: props.catalog ?? state,
+		catalog: props.catalog ?? state ?? EMPTY_CATALOG,
+		awaitingSession: !source,
 		value,
-		pending: pending ?? state.pending ?? props.pending,
+		pending: pending ?? state?.pending ?? props.pending,
 		loading: loadingStage !== void 0,
 		loadingStage: loadingStage ?? "catalog",
-		error: failure ?? state.error ?? props.error,
+		error: failure ?? state?.error ?? props.error,
 		onReload: () => {
 			setFailure(null);
-			if (loadingStage !== "groups" || state.status === "error") setReload((n) => n + 1);
+			if (loadingStage !== "groups" || state?.status === "error") setReload((n) => n + 1);
 			props.onReload?.();
 		},
 		triggerVariant: props.triggerVariant ?? "composer",
