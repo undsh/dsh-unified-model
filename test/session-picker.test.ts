@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { sessionPickerStatus } from '@/client/session-runtime'
+import { sessionLoadingStage, sessionPickerStatus } from '@/client/session-runtime'
+
+describe('session model refresh', () => {
+  it('distinguishes the initial catalog, session sync, and outstanding provider groups', () => {
+    expect(sessionLoadingStage(true, false, false, true)).toBe('catalog')
+    expect(sessionLoadingStage(true, true, false, true)).toBe('session')
+    expect(sessionLoadingStage(false, true, true, true)).toBe('groups')
+    expect(sessionLoadingStage(false, true, true, false)).toBeUndefined()
+  })
+
+  it('does not mistake a refreshing catalog with retained rows for an external group request', () => {
+    expect(sessionLoadingStage(true, true, true, false)).toBe('catalog')
+    expect(sessionLoadingStage(false, false, true, false)).toBeUndefined()
+  })
+})
 
 describe('session model picker availability', () => {
   it('keeps an open conversation selectable when the list is late or omits its row', () => {

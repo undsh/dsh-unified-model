@@ -61,10 +61,11 @@ export function resolveCatalogDisplay(providerId: string, id: string, label: str
 }
 
 export function mergeSelectorModels<P extends CatalogProviderLike & { displayName?: string }>(
-  providers: readonly P[],
+  catalog: readonly P[],
   metadata: ModelMetadataTable | undefined,
-  options: Omit<MergeCatalogModelsOptions<P>, 'resolveMergeKey'> = {},
+  options: Omit<MergeCatalogModelsOptions<P>, 'resolveMergeKey'> & { providerId?: string | undefined } = {},
 ) {
+  const providers = options.providerId === undefined ? catalog : catalog.filter(provider => provider.id === options.providerId)
   const catalogs = new Map<P, Map<string, CatalogModelLike>>()
   const seenIds = new Set<string>()
   const sharedIds = new Set<string>()

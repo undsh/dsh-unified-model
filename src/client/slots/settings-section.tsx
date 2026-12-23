@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ReasoningSliderOption } from '@/client/components/reasoning-slider'
 import type { UnifiedLocaleKey } from '@/client/locale'
+import type { UnifiedModelPreferences } from '@/client/preferences'
 import type {
   ReasoningSliderConfig,
   ReasoningSliderDragMode,
@@ -43,6 +44,7 @@ function ChoicePills<T extends string | number>({
           <button
             key={option.value}
             type="button"
+            aria-pressed={active}
             className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs leading-4 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) ${active ? 'border-(--dsw-alias-state-business-primary) bg-(--dsw-alias-interactive-bg-hover) font-medium text-(--dsw-alias-label-primary)' : 'border-(--dsw-alias-border-l3) bg-transparent text-(--dsw-alias-label-secondary) hover:bg-(--dsw-alias-interactive-bg-hover)'}`}
             onClick={() => { onChange(option.value) }}
           >
@@ -65,7 +67,7 @@ export function UnifiedModelSettingsSection({ composerEnabled }: { composerEnabl
     if (composerEnabled)
       resetPreferences()
     else
-      updatePreferences(current => ({ ...current, slider: DEFAULT_PREFERENCES.slider }))
+      updatePreferences(current => ({ ...DEFAULT_PREFERENCES, takeoverComposer: current.takeoverComposer }))
   }
 
   const patchSlider = (patch: Partial<ReasoningSliderConfig>): void => {
@@ -118,6 +120,18 @@ export function UnifiedModelSettingsSection({ composerEnabled }: { composerEnabl
             />
           </div>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--dsw-alias-border-l3) px-4 py-3.5" role="group" aria-label={t('settingsGrouping')}>
+          <span className="text-[13px] leading-5 font-medium">{t('settingsGrouping')}</span>
+          <ChoicePills<UnifiedModelPreferences['grouping']>
+            value={prefs.grouping}
+            options={[
+              { value: 'model', label: t('menuModel') },
+              { value: 'provider', label: t('menuProvider') },
+            ]}
+            onChange={grouping => updatePreferences(current => ({ ...current, grouping }))}
+          />
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="min-w-48 flex-1">

@@ -503,6 +503,7 @@ declare const config$1: {
 //#region src/client/preferences.d.ts
 /** Persisted user preferences for composer takeover and reasoning effort slider styling. */
 interface UnifiedModelPreferences {
+  readonly grouping: 'model' | 'provider';
   /** Replace the built-in DSH composer model picker when `true`. Defaults to `false`. */
   readonly takeoverComposer: boolean;
   /** Global reasoning effort slider defaults shared by the composer seat and settings preview. */

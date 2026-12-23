@@ -1122,6 +1122,8 @@ const LOCALE_DICTS = {
 		triggerAriaEffort: "选择模型，当前 {model}，推理等级 {effort}",
 		menuAria: "模型、分组与推理等级",
 		menuModel: "模型",
+		menuProvider: "提供商",
+		settingsGrouping: "分组形式",
 		menuGroup: "分组",
 		menuEffort: "推理等级",
 		settingsSectionLabel: "模型选择器",
@@ -1137,6 +1139,11 @@ const LOCALE_DICTS = {
 		teamDisableClose: "关闭",
 		effortDefault: "默认",
 		statusLoading: "正在刷新模型列表…",
+		catalogSlow: "模型目录响应较慢，仍在等待宿主返回。",
+		groupsLoading: "正在读取提供商分组…",
+		groupsSlow: "提供商分组尚未返回。",
+		sessionLoading: "正在同步会话模型…",
+		sessionSlow: "会话模型尚未同步，仍在等待会话数据。",
 		searchPlaceholder: "搜索模型或组名…",
 		searchClear: "清除搜索",
 		searchEmpty: "没有匹配的模型。",
@@ -1145,8 +1152,8 @@ const LOCALE_DICTS = {
 		emptyEfforts: "当前模型未提供推理等级。",
 		retry: "重新加载",
 		groupFailed: "{name} 加载失败：{message}",
-		settingsDescription: "配置主对话模型选择器接管以及思考强度滑条的外观、拖动与动效。",
-		settingsSliderDescription: "配置思考强度滑条的外观、拖动与动效。",
+		settingsDescription: "配置主对话模型选择器接管、分组形式和思考强度滑条。",
+		settingsSliderDescription: "配置模型列表的分组形式和思考强度滑条。",
 		settingsTakeover: "接管主对话模型选择器",
 		settingsTakeoverHelp: "开启后使用统一模型选择器替换主对话输入栏的默认模型按钮（默认关闭）。",
 		settingsSliderEnabled: "启用思考强度滑条",
@@ -1199,6 +1206,8 @@ const LOCALE_DICTS = {
 		triggerAriaEffort: "Select model, current {model}, reasoning effort {effort}",
 		menuAria: "Model, group, and reasoning effort",
 		menuModel: "Model",
+		menuProvider: "Provider",
+		settingsGrouping: "Group by",
 		menuGroup: "Group",
 		menuEffort: "Effort",
 		settingsSectionLabel: "Model selector",
@@ -1214,6 +1223,11 @@ const LOCALE_DICTS = {
 		teamDisableClose: "Close",
 		effortDefault: "Default",
 		statusLoading: "Refreshing model list…",
+		catalogSlow: "Still waiting for the host model catalog.",
+		groupsLoading: "Loading provider groups…",
+		groupsSlow: "Provider groups have not responded yet.",
+		sessionLoading: "Syncing session model…",
+		sessionSlow: "Still waiting for the session model to sync.",
 		searchPlaceholder: "Search models or groups…",
 		searchClear: "Clear search",
 		searchEmpty: "No matching models.",
@@ -1222,8 +1236,8 @@ const LOCALE_DICTS = {
 		emptyEfforts: "This model provides no reasoning effort levels.",
 		retry: "Reload",
 		groupFailed: "{name} failed to load: {message}",
-		settingsDescription: "Configure composer model selector takeover and reasoning effort slider appearance, feel, and effects.",
-		settingsSliderDescription: "Configure reasoning effort slider appearance, feel, and effects.",
+		settingsDescription: "Configure composer takeover, model list grouping, and the reasoning effort slider.",
+		settingsSliderDescription: "Configure model list grouping and the reasoning effort slider.",
 		settingsTakeover: "Take over composer model selector",
 		settingsTakeoverHelp: "Replace the built-in conversation input model picker with the unified model selector (off by default).",
 		settingsSliderEnabled: "Enable reasoning effort slider",
@@ -1284,6 +1298,7 @@ function translate(locale, key, params) {
 //#region src/client/preferences.ts
 const STORAGE_KEY = "dsh-unified-model:preferences:v1";
 const DEFAULT_PREFERENCES = {
+	grouping: "model",
 	takeoverComposer: false,
 	slider: {
 		...DEFAULT_SLIDER_CONFIG,
@@ -1300,6 +1315,7 @@ function readStorage() {
 		if (!raw) return DEFAULT_PREFERENCES;
 		const parsed = JSON.parse(raw);
 		return {
+			grouping: parsed.grouping === "provider" ? "provider" : DEFAULT_PREFERENCES.grouping,
 			takeoverComposer: parsed.takeoverComposer === true,
 			slider: {
 				...DEFAULT_PREFERENCES.slider,
@@ -2127,7 +2143,8 @@ function resolveCatalogDisplay(providerId, id, label, metadata, customLabel, sha
 		providerLabel
 	};
 }
-function mergeSelectorModels(providers, metadata, options = {}) {
+function mergeSelectorModels(catalog, metadata, options = {}) {
+	const providers = options.providerId === void 0 ? catalog : catalog.filter((provider) => provider.id === options.providerId);
 	const catalogs = /* @__PURE__ */ new Map();
 	const seenIds = /* @__PURE__ */ new Set();
 	const sharedIds = /* @__PURE__ */ new Set();
@@ -2188,11 +2205,32 @@ function mergeSelectorModels(providers, metadata, options = {}) {
 }
 //#endregion
 //#region src/client/components/model-menu.tsx
+function LoadingNotice({ stage, locale, retry }) {
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		if (slow) return;
+		const timer = setTimeout(setSlow, 8e3, true);
+		return () => clearTimeout(timer);
+	}, [slow]);
+	return /* @__PURE__ */ jsxs("div", {
+		role: "status",
+		className: "flex items-center justify-between gap-2 p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+		children: [/* @__PURE__ */ jsx("span", { children: translate(locale, stage === "groups" ? slow ? "groupsSlow" : "groupsLoading" : stage === "session" ? slow ? "sessionSlow" : "sessionLoading" : slow ? "catalogSlow" : "statusLoading") }), slow && stage === "groups" && retry && /* @__PURE__ */ jsx(Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => {
+				setSlow(false);
+				retry();
+			},
+			children: translate(locale, "retry")
+		})]
+	});
+}
 function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, renderTag, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, loadingStage = "catalog", error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, extra = [], showTeam = false, team, showLabels = false, renderTag, showRatio = true, metadata: metadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -2213,9 +2251,9 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const error = errorProp ?? (needsHostCatalog || useDefaultModel ? host.error : null);
 	const onReload = onReloadProp ?? host.reload;
 	const [open, setOpen] = useState(false);
-	const [pane, setPane] = useState("root");
+	const [requestedPane, setPane] = useState("root");
 	const [extraTarget, setExtraTarget] = useState(null);
-	const submenu = typeof pane === "object" ? pane.extra : void 0;
+	const submenu = typeof requestedPane === "object" ? requestedPane.extra : void 0;
 	const removeMenu = useCallback((id) => {
 		setPane((current) => {
 			if (typeof current !== "object") return current;
@@ -2225,6 +2263,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		});
 	}, []);
 	const [providerOrigin, setProviderOrigin] = useState("model");
+	const [providerFilter, setProviderFilter] = useState();
 	const [query, setQuery] = useState("");
 	const [selectedModelKey, setSelectedModelKey] = useState(null);
 	const [highlightedIndex, setHighlightedIndex] = useState(null);
@@ -2239,11 +2278,13 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const id = useId();
 	const anchorName = `--dsh-um-${id.replaceAll(":", "")}`;
 	const accountProviderName = t("providerAccount");
+	const scopedProvider = open && (requestedPane === "model" || requestedPane === "provider") ? providerFilter : void 0;
 	const groups = useMemo(() => orderModelProviders(catalog.groups).map((group) => ({
 		...group,
 		displayName: group.id === "deepseek-account" ? accountProviderName : group.name
 	})), [catalog.groups, accountProviderName]);
 	const mergedModels = useMemo(() => mergeSelectorModels(groups, metadata, {
+		providerId: scopedProvider,
 		resolveBadgeText: (text) => resolveBadgeText(text, isZh),
 		...labelRecognizers === void 0 ? {} : { labelRecognizers },
 		...multiplierRecognizers === void 0 ? {} : { multiplierRecognizers }
@@ -2252,7 +2293,8 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		isZh,
 		metadata,
 		labelRecognizers,
-		multiplierRecognizers
+		multiplierRecognizers,
+		scopedProvider
 	]);
 	const currentMatch = useMemo(() => {
 		if (current === null) return void 0;
@@ -2266,6 +2308,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	}, [current, mergedModels]);
 	const currentModelKey = currentMatch?.modelGroup.key;
 	const currentVariant = currentMatch?.variant;
+	const pane = requestedPane === "initial" ? currentVariant ? "root" : "model" : requestedPane;
 	const decoratedModels = useMemo(() => {
 		const displayNameCounts = /* @__PURE__ */ new Map();
 		for (const item of mergedModels) {
@@ -2418,14 +2461,16 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	const show = () => {
 		setSelectionFocus(false);
 		triggerRef.current?.focus();
+		setProviderFilter(void 0);
 		setQuery("");
 		setSelectedModelKey(null);
 		setHighlightedIndex(null);
 		if (currentVariant === void 0) paneFocus.current = { kind: "drill" };
-		setPane(currentVariant === void 0 ? "model" : "root");
+		setPane(loading && mergedModels.length === 0 ? "initial" : currentVariant === void 0 ? "model" : "root");
 		setOpen(true);
 	};
 	const changeQuery = (next) => {
+		if (requestedPane === "initial") setPane("model");
 		setQuery(next);
 		setHighlightedIndex(0);
 	};
@@ -2441,8 +2486,9 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 		setSelectionFocus(true);
 		close(true);
 	};
-	const drill = (next) => {
+	const drill = (next, providerId) => {
 		if (typeof next === "object") triggerRef.current?.focus();
+		setProviderFilter(providerId);
 		setQuery("");
 		setSelectedModelKey(null);
 		setHighlightedIndex(null);
@@ -2533,7 +2579,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 			return;
 		}
 		if (pane !== "root" && currentVariant !== void 0) {
-			backToRoot(pane);
+			backToRoot(scopedProvider !== void 0 ? "group" : pane);
 			return;
 		}
 		close(true);
@@ -2732,7 +2778,8 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							"data-root-cell": "group",
 							className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
 							onClick: () => {
-								openProviders(currentModelKey, "root");
+								if (preferences.grouping === "provider") drill("model", currentVariant.provider.id);
+								else openProviders(currentModelKey, "root");
 							},
 							children: [
 								/* @__PURE__ */ jsx("span", {
@@ -2740,18 +2787,8 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 									children: t("menuGroup")
 								}),
 								/* @__PURE__ */ jsx("span", {
-									className: "flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)",
-									children: /* @__PURE__ */ jsx(VariantRowContent, {
-										renderTag: (tag) => renderTag?.(tag, currentVariant.provider.id),
-										modelName: currentVariant.model.name,
-										displayName: currentDisplay?.displayName,
-										parsed: currentVariant.parsed,
-										multiplier: currentVariant.multiplier,
-										badge: currentExtraBadge,
-										showLabels: true,
-										showRatio,
-										fallbackText: currentVariant.provider.displayName
-									})
+									className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+									children: preferences.grouping === "provider" ? currentVariant.provider.displayName : modelLabel
 								}),
 								/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
 							]
@@ -2866,10 +2903,11 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							children: /* @__PURE__ */ jsx(IconCloseFillRegular, {})
 						})]
 					}),
-					loading && /* @__PURE__ */ jsx("div", {
-						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
-						children: t("statusLoading")
-					}),
+					loading && error === null && /* @__PURE__ */ jsx(LoadingNotice, {
+						stage: loadingStage,
+						locale: resolvedLocale,
+						retry: onReloadProp
+					}, loadingStage),
 					error !== null && /* @__PURE__ */ jsxs("div", {
 						className: "mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)",
 						children: [/* @__PURE__ */ jsx("span", { children: error }), /* @__PURE__ */ jsx("button", {
@@ -2879,7 +2917,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							children: t("retry")
 						})]
 					}),
-					catalog.failures.map((failure) => /* @__PURE__ */ jsxs("div", {
+					catalog.failures.filter((failure) => scopedProvider === void 0 || failure.id === scopedProvider).map((failure) => /* @__PURE__ */ jsxs("div", {
 						className: "mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-bg-module-platform) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-warn-label)",
 						children: [/* @__PURE__ */ jsx("span", { children: t("groupFailed", {
 							name: failure.id === "deepseek-account" ? accountProviderName : failure.name,
@@ -2954,18 +2992,18 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							}, section.family));
 						})()
 					}),
-					!loading && flatVisibleModels.length === 0 && /* @__PURE__ */ jsx("div", {
+					!loading && error === null && flatVisibleModels.length === 0 && /* @__PURE__ */ jsx("div", {
 						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
 						role: "status",
 						children: t(mergedModels.length === 0 ? "emptyModels" : "searchEmpty")
 					})
 				] }),
 				pane === "provider" && /* @__PURE__ */ jsxs(Fragment$1, { children: [
-					loading && /* @__PURE__ */ jsx("div", {
-						role: "status",
-						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
-						children: t("statusLoading")
-					}),
+					loading && error === null && /* @__PURE__ */ jsx(LoadingNotice, {
+						stage: loadingStage,
+						locale: resolvedLocale,
+						retry: onReloadProp
+					}, loadingStage),
 					error !== null && /* @__PURE__ */ jsxs("div", {
 						role: "alert",
 						className: "flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)",
@@ -3062,7 +3100,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 							}, provider.id);
 						})
 					}),
-					!loading && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
+					!loading && error === null && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
 						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
 						role: "status",
 						children: t("emptyProviders")
@@ -3143,6 +3181,10 @@ function sessionPickerStatus({ phase, listed, binding, mode }) {
 	if (binding === "removed" || mode !== void 0 && mode !== "continuable") return "unavailable";
 	if (listed || binding === "live") return "available";
 	return phase === "pending" ? "loading" : "unavailable";
+}
+function sessionLoadingStage(resolving, hasGroups, hasSelectionSnapshot, externalLoading) {
+	if (resolving) return hasGroups && !hasSelectionSnapshot ? "session" : "catalog";
+	return externalLoading ? "groups" : void 0;
 }
 function bindings() {
 	const active = [];
@@ -3288,13 +3330,18 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	const locale = detectLocale(props.locale ?? "auto");
 	const t = (key, params) => translate(locale, key, params);
 	const [failure, setFailure] = useState(null);
-	const load = () => {
-		setFailure(null);
-		directory.load().catch((reason) => setFailure(String(reason)));
-	};
+	const [reload, setReload] = useState(0);
 	useEffect(() => {
-		if (state.status === "idle") load();
-	}, [state.status, directory]);
+		const status = directory.store.getSnapshot().status;
+		if (!reload && status !== "idle" && status !== "loading") return;
+		let active = true;
+		directory.load().catch((reason) => {
+			if (active && directory.store.getSnapshot().error === null) setFailure(String(reason));
+		});
+		return () => {
+			active = false;
+		};
+	}, [directory, reload]);
 	const teamSource = session.projections.faceOf("agentTeam");
 	const teamMode = useSyncExternalStore(teamSource.subscribe, teamSource.getSnapshot);
 	const [teamPending, setTeamPending] = useState(false);
@@ -3305,6 +3352,7 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 	const selection = useSyncExternalStore(selectionSource.subscribe, selectionSource.getSnapshot);
 	const next = selection && typeof selection === "object" && "next" in selection ? selection.next : void 0;
 	const resolving = state.status === "loading" || state.status === "idle";
+	const loadingStage = sessionLoadingStage(resolving, state.groups.length > 0, selection !== void 0, !!props.loading);
 	const startupDefault = useStartupDefault(resolving && !state.current && !props.value && selection != null && next == null && !runtime.sessions.subagentAddress(sessionId));
 	const saved = next && typeof next === "object" && "provider" in next && typeof next.provider === "string" && "model" in next && typeof next.model === "string" ? {
 		provider: next.provider,
@@ -3364,10 +3412,12 @@ function SessionModelSeat({ runtime, binding, directory, ...props }) {
 		catalog: props.catalog ?? state,
 		value,
 		pending: pending ?? state.pending ?? props.pending,
-		loading: props.loading || state.status === "loading",
+		loading: loadingStage !== void 0,
+		loadingStage: loadingStage ?? "catalog",
 		error: failure ?? state.error ?? props.error,
 		onReload: () => {
-			load();
+			setFailure(null);
+			if (loadingStage !== "groups" || state.status === "error") setReload((n) => n + 1);
 			props.onReload?.();
 		},
 		triggerVariant: props.triggerVariant ?? "composer",

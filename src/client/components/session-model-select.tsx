@@ -12,7 +12,7 @@ import { ModelMenu } from '@/client/components/model-menu'
 import { EMPTY_CATALOG, useStartupDefault } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
-import { sessionPickerStatus, sessionRuntime, teamAction } from '@/client/session-runtime'
+import { sessionLoadingStage, sessionPickerStatus, sessionRuntime, teamAction } from '@/client/session-runtime'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -124,16 +124,22 @@ function SessionModelSeat({
     translate(locale, key, params)
 
   const [failure, setFailure] = useState<string | null>(null)
-  const load = (): void => {
-    setFailure(null)
-    void directory.load().catch((reason: unknown) => setFailure(String(reason)))
-  }
+  const [reload, setReload] = useState(0)
 
-  // keep:effect Start the shared directory's first catalog request on mount.
+  // keep:effect A session can report loading even when its shared catalog has not started yet.
   useEffect(() => {
-    if (state.status === 'idle')
-      load()
-  }, [state.status, directory])
+    const status = directory.store.getSnapshot().status
+    if (!reload && status !== 'idle' && status !== 'loading')
+      return
+    let active = true
+    void directory.load().catch((reason: unknown) => {
+      if (active && directory.store.getSnapshot().error === null)
+        setFailure(String(reason))
+    })
+    return () => {
+      active = false
+    }
+  }, [directory, reload])
 
   const teamSource = session.projections.faceOf('agentTeam')
   const teamMode = useSyncExternalStore(teamSource.subscribe, teamSource.getSnapshot)
@@ -146,6 +152,7 @@ function SessionModelSeat({
   const selection = useSyncExternalStore(selectionSource.subscribe, selectionSource.getSnapshot)
   const next = selection && typeof selection === 'object' && 'next' in selection ? selection.next : undefined
   const resolving = state.status === 'loading' || state.status === 'idle'
+  const loadingStage = sessionLoadingStage(resolving, state.groups.length > 0, selection !== undefined, !!props.loading)
   const startupDefault = useStartupDefault(resolving && !state.current && !props.value && selection != null && next == null && !runtime.sessions.subagentAddress(sessionId))
   const saved = next && typeof next === 'object' && 'provider' in next && typeof next.provider === 'string' && 'model' in next && typeof next.model === 'string'
     ? { provider: next.provider, model: next.model }
@@ -215,10 +222,13 @@ function SessionModelSeat({
         catalog={props.catalog ?? state}
         value={value}
         pending={pending ?? state.pending ?? props.pending}
-        loading={props.loading || state.status === 'loading'}
+        loading={loadingStage !== undefined}
+        loadingStage={loadingStage ?? 'catalog'}
         error={failure ?? state.error ?? props.error}
         onReload={() => {
-          load()
+          setFailure(null)
+          if (loadingStage !== 'groups' || state.status === 'error')
+            setReload(n => n + 1)
           props.onReload?.()
         }}
         triggerVariant={props.triggerVariant ?? 'composer'}

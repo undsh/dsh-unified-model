@@ -6,6 +6,7 @@ const STORAGE_KEY = 'dsh-unified-model:preferences:v1'
 
 /** Persisted user preferences for composer takeover and reasoning effort slider styling. */
 export interface UnifiedModelPreferences {
+  readonly grouping: 'model' | 'provider'
   /** Replace the built-in DSH composer model picker when `true`. Defaults to `false`. */
   readonly takeoverComposer: boolean
   /** Global reasoning effort slider defaults shared by the composer seat and settings preview. */
@@ -13,6 +14,7 @@ export interface UnifiedModelPreferences {
 }
 
 export const DEFAULT_PREFERENCES: UnifiedModelPreferences = {
+  grouping: 'model',
   takeoverComposer: false,
   slider: { ...DEFAULT_SLIDER_CONFIG, enabled: true, effect: 'flow' },
 }
@@ -29,6 +31,7 @@ function readStorage(): UnifiedModelPreferences {
       return DEFAULT_PREFERENCES
     const parsed = JSON.parse(raw) as Partial<UnifiedModelPreferences>
     return {
+      grouping: parsed.grouping === 'provider' ? 'provider' : DEFAULT_PREFERENCES.grouping,
       takeoverComposer: parsed.takeoverComposer === true,
       slider: {
         ...DEFAULT_PREFERENCES.slider,

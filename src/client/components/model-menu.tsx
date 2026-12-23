@@ -37,6 +37,41 @@ import { resolveModelSliderConfig } from '@/utils/slider-config'
 
 type Pane = 'root' | 'model' | 'provider' | 'effort' | { extra: readonly string[] }
 type ProviderOrigin = 'root' | 'model'
+type LoadingStage = 'catalog' | 'groups' | 'session'
+
+function LoadingNotice({ stage, locale, retry }: { stage: LoadingStage, locale: UnifiedLocale, retry: (() => void) | undefined }): ReactNode {
+  const [slow, setSlow] = useState(false)
+  // keep:effect Stop the wait indicator timer when the request settles or the menu closes.
+  useEffect(() => {
+    if (slow)
+      return
+    const timer = setTimeout(setSlow, 8000, true)
+    return () => clearTimeout(timer)
+  }, [slow])
+
+  const message = stage === 'groups'
+    ? (slow ? 'groupsSlow' : 'groupsLoading')
+    : stage === 'session'
+      ? (slow ? 'sessionSlow' : 'sessionLoading')
+      : (slow ? 'catalogSlow' : 'statusLoading')
+  return (
+    <div role="status" className="flex items-center justify-between gap-2 p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">
+      <span>{translate(locale, message)}</span>
+      {slow && stage === 'groups' && retry && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setSlow(false)
+            retry()
+          }}
+        >
+          {translate(locale, 'retry')}
+        </Button>
+      )}
+    </div>
+  )
+}
 
 type FocusIntent
   = | { kind: 'drill' }
@@ -129,6 +164,7 @@ export function ModelMenu({
   pending: pendingProp = null,
   disabled = false,
   loading: loadingProp = false,
+  loadingStage = 'catalog',
   error: errorProp = null,
   onReload: onReloadProp,
   onChange: onChangeProp,
@@ -147,7 +183,7 @@ export function ModelMenu({
   triggerVariant = 'button',
   locale: localeProp = 'auto',
   className,
-}: ModelMenuProps): ReactNode {
+}: ModelMenuProps & { loadingStage?: LoadingStage }): ReactNode {
   const resolvedLocale = detectLocale(localeProp)
   const isZh = resolvedLocale === 'zh'
   const t = (key: UnifiedLocaleKey, params?: Record<string, string | number>): string =>
@@ -174,9 +210,9 @@ export function ModelMenu({
   const onReload = onReloadProp ?? host.reload
 
   const [open, setOpen] = useState(false)
-  const [pane, setPane] = useState<Pane>('root')
+  const [requestedPane, setPane] = useState<Pane | 'initial'>('root')
   const [extraTarget, setExtraTarget] = useState<HTMLDivElement | null>(null)
-  const submenu = typeof pane === 'object' ? pane.extra : undefined
+  const submenu = typeof requestedPane === 'object' ? requestedPane.extra : undefined
   const removeMenu = useCallback((id: string) => {
     setPane((current) => {
       if (typeof current !== 'object')
@@ -188,6 +224,7 @@ export function ModelMenu({
     })
   }, [])
   const [providerOrigin, setProviderOrigin] = useState<ProviderOrigin>('model')
+  const [providerFilter, setProviderFilter] = useState<string>()
   const [query, setQuery] = useState('')
   const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
@@ -205,16 +242,18 @@ export function ModelMenu({
 
   const accountProviderName = t('providerAccount')
 
+  const scopedProvider = open && (requestedPane === 'model' || requestedPane === 'provider') ? providerFilter : undefined
   const groups = useMemo(() => orderModelProviders(catalog.groups).map(group => ({
     ...group,
     displayName: group.id === 'deepseek-account' ? accountProviderName : group.name,
   })), [catalog.groups, accountProviderName])
 
   const mergedModels = useMemo(() => mergeSelectorModels(groups, metadata, {
+    providerId: scopedProvider,
     resolveBadgeText: text => resolveBadgeText(text, isZh),
     ...(labelRecognizers === undefined ? {} : { labelRecognizers }),
     ...(multiplierRecognizers === undefined ? {} : { multiplierRecognizers }),
-  }), [groups, isZh, metadata, labelRecognizers, multiplierRecognizers])
+  }), [groups, isZh, metadata, labelRecognizers, multiplierRecognizers, scopedProvider])
 
   const currentMatch = useMemo(() => {
     if (current === null)
@@ -232,6 +271,8 @@ export function ModelMenu({
 
   const currentModelKey = currentMatch?.modelGroup.key
   const currentVariant = currentMatch?.variant
+
+  const pane = requestedPane === 'initial' ? (currentVariant ? 'root' : 'model') : requestedPane
 
   const decoratedModels = useMemo(() => {
     const displayNameCounts = new Map<string, number>()
@@ -413,16 +454,19 @@ export function ModelMenu({
   const show = (): void => {
     setSelectionFocus(false)
     triggerRef.current?.focus()
+    setProviderFilter(undefined)
     setQuery('')
     setSelectedModelKey(null)
     setHighlightedIndex(null)
     if (currentVariant === undefined)
       paneFocus.current = { kind: 'drill' }
-    setPane(currentVariant === undefined ? 'model' : 'root')
+    setPane(loading && mergedModels.length === 0 ? 'initial' : currentVariant === undefined ? 'model' : 'root')
     setOpen(true)
   }
 
   const changeQuery = (next: string): void => {
+    if (requestedPane === 'initial')
+      setPane('model')
     setQuery(next)
     setHighlightedIndex(0)
   }
@@ -440,9 +484,10 @@ export function ModelMenu({
     close(true)
   }
 
-  const drill = (next: 'model' | 'effort' | { extra: readonly string[] }): void => {
+  const drill = (next: 'model' | 'effort' | { extra: readonly string[] }, providerId?: string): void => {
     if (typeof next === 'object')
       triggerRef.current?.focus()
+    setProviderFilter(providerId)
     setQuery('')
     setSelectedModelKey(null)
     setHighlightedIndex(null)
@@ -552,7 +597,7 @@ export function ModelMenu({
       return
     }
     if (pane !== 'root' && currentVariant !== undefined) {
-      backToRoot(pane)
+      backToRoot(scopedProvider !== undefined ? 'group' : pane)
       return
     }
     close(true)
@@ -783,21 +828,16 @@ export function ModelMenu({
                   role="menuitem"
                   data-root-cell="group"
                   className="box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)"
-                  onClick={() => { openProviders(currentModelKey, 'root') }}
+                  onClick={() => {
+                    if (preferences.grouping === 'provider')
+                      drill('model', currentVariant.provider.id)
+                    else
+                      openProviders(currentModelKey, 'root')
+                  }}
                 >
                   <span className="flex-none whitespace-nowrap">{t('menuGroup')}</span>
-                  <span className="flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)">
-                    <VariantRowContent
-                      renderTag={tag => renderTag?.(tag, currentVariant.provider.id)}
-                      modelName={currentVariant.model.name}
-                      displayName={currentDisplay?.displayName}
-                      parsed={currentVariant.parsed}
-                      multiplier={currentVariant.multiplier}
-                      badge={currentExtraBadge}
-                      showLabels
-                      showRatio={showRatio}
-                      fallbackText={currentVariant.provider.displayName}
-                    />
+                  <span className="min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)">
+                    {preferences.grouping === 'provider' ? currentVariant.provider.displayName : modelLabel}
                   </span>
                   <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
                 </button>
@@ -913,8 +953,8 @@ export function ModelMenu({
                   )}
                 </div>
               )}
-              {loading && (
-                <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('statusLoading')}</div>
+              {loading && error === null && (
+                <LoadingNotice key={loadingStage} stage={loadingStage} locale={resolvedLocale} retry={onReloadProp} />
               )}
               {error !== null && (
                 <div className="mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)">
@@ -922,7 +962,7 @@ export function ModelMenu({
                   <button type="button" className="flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit" onClick={onReload}>{t('retry')}</button>
                 </div>
               )}
-              {catalog.failures.map(failure => (
+              {catalog.failures.filter(failure => scopedProvider === undefined || failure.id === scopedProvider).map(failure => (
                 <div className="mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-bg-module-platform) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-warn-label)" key={failure.id}>
                   <span>{t('groupFailed', { name: failure.id === 'deepseek-account' ? accountProviderName : failure.name, message: failure.message })}</span>
                   <button type="button" className="flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit" onClick={onReload}>{t('retry')}</button>
@@ -999,7 +1039,7 @@ export function ModelMenu({
                   ))
                 })()}
               </div>
-              {!loading && flatVisibleModels.length === 0 && (
+              {!loading && error === null && flatVisibleModels.length === 0 && (
                 <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t(mergedModels.length === 0 ? 'emptyModels' : 'searchEmpty')}</div>
               )}
             </>
@@ -1007,8 +1047,8 @@ export function ModelMenu({
 
           {pane === 'provider' && (
             <>
-              {loading && (
-                <div role="status" className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('statusLoading')}</div>
+              {loading && error === null && (
+                <LoadingNotice key={loadingStage} stage={loadingStage} locale={resolvedLocale} retry={onReloadProp} />
               )}
               {error !== null && (
                 <div role="alert" className="flex items-center justify-between gap-1.5 p-2 text-xs text-(--dsw-alias-state-error-primary)">
@@ -1113,7 +1153,7 @@ export function ModelMenu({
                   )
                 })}
               </div>
-              {!loading && (activeModelGroup === undefined || activeModelGroup.providers.length === 0) && (
+              {!loading && error === null && (activeModelGroup === undefined || activeModelGroup.providers.length === 0) && (
                 <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t('emptyProviders')}</div>
               )}
             </>

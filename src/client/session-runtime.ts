@@ -26,6 +26,12 @@ export function sessionPickerStatus({ phase, listed, binding, mode }: PickerTarg
   return phase === 'pending' ? 'loading' : 'unavailable'
 }
 
+export function sessionLoadingStage(resolving: boolean, hasGroups: boolean, hasSelectionSnapshot: boolean, externalLoading: boolean) {
+  if (resolving)
+    return hasGroups && !hasSelectionSnapshot ? 'session' : 'catalog'
+  return externalLoading ? 'groups' : undefined
+}
+
 function bindings<T>() {
   const active: T[] = []
   const listeners = new Set<() => void>()
