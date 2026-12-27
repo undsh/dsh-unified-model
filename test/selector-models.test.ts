@@ -78,7 +78,7 @@ describe('mergeSelectorModels', () => {
       { id: 'glm-5.3', name: 'xxxx' },
       { id: 'glm-5.3-flash', name: 'xxxx' },
     ] }], metadata)
-    expect(rows.map(row => row.displayName)).toEqual(['GPT 6.3 Astra', 'GLM-5.3', 'GLM-5.3-Flash'])
+    expect(rows.map(row => row.displayName)).toEqual(['GPT-6.3 Astra', 'GLM-5.3', 'GLM-5.3-Flash'])
   })
 
   it('仅在模型列表去掉渠道，供应商行保留原有后缀', async () => {

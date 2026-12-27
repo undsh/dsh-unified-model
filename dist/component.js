@@ -3154,7 +3154,7 @@ function ModelMenu({ default: useDefaultModel = false, catalog: catalogProp, val
 	});
 }
 //#endregion
-//#region node_modules/.pnpm/@deepseek-ai+dsh-brand@0.3._d0db69af3f5271df4be78400a0f5ac1b/node_modules/@deepseek-ai/dsh-brand/lib/index.js
+//#region node_modules/.pnpm/@deepseek-ai+dsh-brand@0.4.0-rc.1_@deepseek-ai+cordis@4.3.0/node_modules/@deepseek-ai/dsh-brand/lib/index.js
 /**
 * Duplicate-install-safe nominal primitive helpers.
 *
@@ -3177,7 +3177,7 @@ function brandString(value) {
 	return value;
 }
 //#endregion
-//#region node_modules/.pnpm/@deepseek-ai+dsh-session@0._e365ef7e2afec65f0e216db4718d8724/node_modules/@deepseek-ai/dsh-session/lib/types/types.js
+//#region node_modules/.pnpm/@deepseek-ai+dsh-session@0.4.0-rc.1_@deepseek-ai+cordis@4.3.0_@deepseek-ai+dsh-llm@0.4._f9cbc5412039585d73314c685fc6b76e/node_modules/@deepseek-ai/dsh-session/lib/types/types.js
 /**
 * Brand a string as a {@link SessionId}.
 * @param id - the raw session id string.
