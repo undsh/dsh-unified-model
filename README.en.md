@@ -36,6 +36,8 @@ A universal model-first selector plugin and reusable React component library for
 
 ## Installation (User)
 
+Requires DSH `>=0.4.0-rc.1 <0.5.0` (DSH 0.4.x); DSH 0.3.x is no longer supported.
+
 Install `dsh-unified-model` in your DSH profile:
 
 ```bash

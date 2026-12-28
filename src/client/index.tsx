@@ -62,7 +62,7 @@ export function apply(ctx: Context): void {
       ))
   }
 
-  ctx.inject(['remote', 'remote.agentTeams'], (scope: Context) => {
+  ctx.inject(['remote', 'remote:agentTeams'], (scope: Context) => {
     const agentTeams = scope.remote.agentTeams
     scope.effect(() => teamAction.bind(async (sessionId, enabled) => agentTeams.setEnabled(sessionId, enabled)))
   })
