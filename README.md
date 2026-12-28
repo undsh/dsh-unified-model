@@ -36,6 +36,8 @@
 
 ## 安装（User）
 
+需要 DSH `>=0.4.0-rc.1 <0.5.0`（DSH 0.4.x）；DSH 0.3.x 不再受支持。
+
 在官方插件中安装 dsh-unified-model 插件。
 
 ```bash
